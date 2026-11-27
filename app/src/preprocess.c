@@ -9,17 +9,12 @@
 #include <math.h>
 #include <stdint.h>
 
-int pg_resize_rgb565_to_planar_rgb888(const uint16_t *src, int src_w, int src_h,
-				      uint8_t *dst, int dst_w, int dst_h)
+int pg_resize_rgb565_to_nhwc_rgb888(const uint16_t *src, int src_w, int src_h,
+				    uint8_t *dst, int dst_w, int dst_h)
 {
 	if (!src || !dst || src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0) {
 		return -EINVAL;
 	}
-
-	const size_t plane = (size_t)dst_w * (size_t)dst_h;
-	uint8_t *plane_r = dst;
-	uint8_t *plane_g = dst + plane;
-	uint8_t *plane_b = dst + 2 * plane;
 
 	/* Nearest neighbor: pick the source pixel at each destination center.
 	 * Fixed-point scaling avoids float math per pixel. */
@@ -29,20 +24,15 @@ int pg_resize_rgb565_to_planar_rgb888(const uint16_t *src, int src_w, int src_h,
 			sy = src_h - 1;
 		}
 		const uint16_t *src_row = src + (size_t)sy * src_w;
-		uint8_t *row_r = plane_r + (size_t)dy * dst_w;
-		uint8_t *row_g = plane_g + (size_t)dy * dst_w;
-		uint8_t *row_b = plane_b + (size_t)dy * dst_w;
+		uint8_t *dst_row = dst + (size_t)dy * dst_w * 3;
 
 		for (int dx = 0; dx < dst_w; dx++) {
 			int sx = (int)((int64_t)dx * src_w / dst_w);
 			if (sx >= src_w) {
 				sx = src_w - 1;
 			}
-			uint8_t r, g, b;
-			pg_rgb565_to_rgb888(src_row[sx], &r, &g, &b);
-			row_r[dx] = r;
-			row_g[dx] = g;
-			row_b[dx] = b;
+			pg_rgb565_to_rgb888(src_row[sx], &dst_row[dx * 3],
+					    &dst_row[dx * 3 + 1], &dst_row[dx * 3 + 2]);
 		}
 	}
 	return 0;

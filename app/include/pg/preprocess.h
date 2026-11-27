@@ -25,24 +25,24 @@ static inline void pg_rgb565_to_rgb888(uint16_t px, uint8_t *r, uint8_t *g, uint
 }
 
 /**
- * Nearest-neighbor resize of an RGB565 frame into an RGB888 planar target.
+ * Nearest-neighbor resize of an RGB565 frame into interleaved NHWC RGB888.
  *
  * @param src       RGB565 pixels, little-endian, row-major
  * @param src_w/h   source dimensions
- * @param dst       output buffer, dst_w*dst_h bytes, planar (all R, then G, B)
+ * @param dst       output buffer, dst_w*dst_h*3 bytes, RGBRGB... pixel order
  * @param dst_w/h   target dimensions
  * @return 0 on success, -EINVAL on null pointers / zero dims
  */
-int pg_resize_rgb565_to_planar_rgb888(const uint16_t *src, int src_w, int src_h,
-				      uint8_t *dst, int dst_w, int dst_h);
+int pg_resize_rgb565_to_nhwc_rgb888(const uint16_t *src, int src_w, int src_h,
+				    uint8_t *dst, int dst_w, int dst_h);
 
 /**
- * Quantize a planar RGB888 buffer into int8 using the model's own input
+ * Quantize an NHWC RGB888 buffer into int8 using the model's own input
  * quantization parameters. Pixels are normalized to [0,1] first (the domain
  * detection models are trained on): q = round((v/255) / scale) + zero_point,
  * clamped.
  *
- * @param in        planar RGB888, in_len = dst_w*dst_h*3, values 0..255
+ * @param in        interleaved NHWC RGB888, in_len = dst_w*dst_h*3, values 0..255
  * @param scale     dequant scale of the model input tensor (> 0)
  * @param zero_point int8 zero point of the model input tensor
  * @param out       int8 output, in_len bytes

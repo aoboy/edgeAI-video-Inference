@@ -80,6 +80,9 @@
    or without the buzzer GPIO.
 4. **Console contract**: one line per fact, tags from `log_tags.h`, Kconfig
    numbers only (no magic constants in messages).
+5. **Model input contract**: RGB565 captures are resized to interleaved NHWC
+   RGB888 (`RGBRGB...`), then quantized or converted by the selected backend.
+   Planar CHW buffers are never passed directly to an NHWC model tensor.
 
 ## Memory layout (ESP32-S3 target)
 

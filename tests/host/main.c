@@ -3,7 +3,7 @@
  * @brief Host-side pipeline test: the pure core (labels, stats, preprocess,
  *        mock detector) runs on the workstation with plain printf and the same
  *        [PG][...] console tags as the firmware. Validates:
- *          1. RGB565 -> planar RGB888 resize geometry
+ *          1. RGB565 -> interleaved NHWC RGB888 resize geometry
  *          2. int8 quantization clamping and rounding
  *          3. VOC-6 label mapping (person triggers alarm, others do not)
  *          4. mock detector schedule (person on run 1 and 4)
@@ -55,18 +55,21 @@ int main(void)
 	printf("[PG][SYS] person-guard host test (pure core)\n");
 	fill_frame();
 
-	/* 1. resize geometry */
-	static uint8_t planar[300 * 300 * 3];
-	int rc = pg_resize_rgb565_to_planar_rgb888(frame, FRAME_W, FRAME_H,
-						   planar, 300, 300);
-	check(rc == 0, "resize 320x240 -> 300x300 planar");
+	/* 1. resize geometry and NHWC channel order */
+	static uint8_t nhwc[300 * 300 * 3];
+	int rc = pg_resize_rgb565_to_nhwc_rgb888(frame, FRAME_W, FRAME_H,
+						 nhwc, 300, 300);
+	check(rc == 0, "resize 320x240 -> 300x300 NHWC");
+	/* Top-left source pixel is RGB(0,0,64) before RGB565 truncation. */
+	check(nhwc[0] == 0 && nhwc[1] == 0 && nhwc[2] == 64,
+	      "RGB channels are interleaved in NHWC order");
 	/* bottom-right dst pixel maps to src (319,239): r=254 -> 5-bit 248 */
-	check(planar[299 * 300 + 299] == 248, "corner pixel carried through");
+	check(nhwc[(299 * 300 + 299) * 3] == 248, "corner pixel carried through");
 
 	/* red blob maps near the same relative position: sample center-ish */
 	int cx = 95 * 300 / FRAME_W, cy = 100 * 300 / FRAME_H;
-	uint8_t r = planar[cy * 300 + cx];
-	uint8_t g = planar[300 * 300 + cy * 300 + cx];
+	uint8_t r = nhwc[(cy * 300 + cx) * 3];
+	uint8_t g = nhwc[(cy * 300 + cx) * 3 + 1];
 	check(r > g, "person blob stays red after resize");
 
 	/* 2. quantization: SSD-style scale 1/128, zp -1 (domain [0,1])

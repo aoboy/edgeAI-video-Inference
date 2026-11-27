@@ -70,3 +70,10 @@ remain separate tools. This avoids dependency conflicts and redundant installs.
 `make setup` is now a fresh-machine fallback that reuses active West and SDK
 installations. The existing dirty Zephyr workspace and its local ESP-NN changes
 must be preserved rather than reset to the original v4.5.0 baseline.
+
+## D-12 (2026-11-27) — canonical preprocessing layout is NHWC RGB888
+Both model pipelines document `[1,H,W,3]` input tensors. The original helper
+produced planar CHW data while both backends copied it directly into NHWC
+inputs, corrupting channel/pixel ordering. The shared helper now emits
+interleaved `RGBRGB...` and its name and host tests make that contract explicit.
+Backends that need CHW must permute inside their export graph.

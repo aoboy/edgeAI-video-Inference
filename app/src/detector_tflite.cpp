@@ -45,7 +45,7 @@ constexpr int kOpCapacity = 16;
 struct TflmBackend {
 	uint8_t *arena_raw;
 	uint8_t *arena;
-	uint8_t *rgb888; /* planar scratch, model W*H*3 */
+	uint8_t *rgb888; /* interleaved NHWC scratch, model W*H*3 */
 	tflite::MicroInterpreter *interp;
 	float threshold_pct; /* person alarm threshold, percent */
 	bool raw_layout_warned;
@@ -171,8 +171,8 @@ int tflite_detect(const uint16_t *rgb565, int width, int height,
 	/* Resize capture frame into the model's input geometry. */
 	int mw = input->dims->size == 4 ? (int)input->dims->data[2] : kModelInputW;
 	int mh = input->dims->size == 4 ? (int)input->dims->data[1] : kModelInputH;
-	int rc = pg_resize_rgb565_to_planar_rgb888(rgb565, width, height,
-						   g.rgb888, mw, mh);
+	int rc = pg_resize_rgb565_to_nhwc_rgb888(rgb565, width, height,
+						 g.rgb888, mw, mh);
 	if (rc != 0) {
 		return rc;
 	}

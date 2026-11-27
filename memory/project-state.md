@@ -4,6 +4,8 @@
 
 - 2026-11-27: documented and integrated the existing virtualenvwrapper stacks;
   `make env-check` verifies `zephyr_rtos`, and setup now reuses active West/SDK.
+- 2026-11-27: restored native_sim compilation and corrected shared preprocessing
+  from planar CHW to the interleaved NHWC RGB888 contract used by both models.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →

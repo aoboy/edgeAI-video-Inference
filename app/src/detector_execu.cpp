@@ -56,7 +56,7 @@ constexpr int kModelChannels = 3;
 
 struct ExecuState {
 	float threshold_pct;
-	uint8_t *rgb888; /* planar scratch buffer            */
+	uint8_t *rgb888; /* interleaved NHWC scratch buffer  */
 	bool real;       /* real runtime linked (host)       */
 	bool ready;      /* program loaded successfully      */
 	bool stub_warned;
@@ -131,8 +131,8 @@ int execu_real_detect(const uint16_t *rgb565, int width, int height,
 	using namespace executorch::runtime;
 	using executorch::extension::from_blob;
 
-	int rc = pg_resize_rgb565_to_planar_rgb888(rgb565, width, height,
-						   g.rgb888, kModelInputW, kModelInputH);
+	int rc = pg_resize_rgb565_to_nhwc_rgb888(rgb565, width, height,
+						 g.rgb888, kModelInputW, kModelInputH);
 	if (rc != 0) {
 		return rc;
 	}
