@@ -10,6 +10,9 @@
 #ifndef PG_BUZZER_H
 #define PG_BUZZER_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif

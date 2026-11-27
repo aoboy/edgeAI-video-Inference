@@ -152,7 +152,7 @@ int main(void)
 		uint32_t cap_ms = k_uptime_get_32() - t0;
 
 		pg_stats_record(PG_STAT_CAPTURE, cap_ms);
-		pg_stats.frames_captured++;
+		g_pg_stats.frames_captured++;
 		LOG_INF("[PG][CAM] frame ok: %u B, %ux%u, %u ms",
 			(unsigned)frame.size, frame.width, frame.height, cap_ms);
 
@@ -170,7 +170,7 @@ int main(void)
 			continue;
 		}
 		pg_stats_record(PG_STAT_INFERENCE, inf_ms);
-		pg_stats.detections_total += (uint32_t)count;
+		g_pg_stats.detections_total += (uint32_t)count;
 
 		/* ---- report + alarm decision ---- */
 		bool person_found = false;

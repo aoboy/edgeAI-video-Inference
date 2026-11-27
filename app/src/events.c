@@ -5,6 +5,7 @@
 #include "pg/events.h"
 
 #include <errno.h>
+#include <stdalign.h>
 #include <zephyr/kernel.h>
 
 K_MSGQ_DEFINE(pg_evt_q, sizeof(struct pg_event), PG_EVENT_QUEUE_LEN, alignof(struct pg_event));
