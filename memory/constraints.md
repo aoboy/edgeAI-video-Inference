@@ -13,9 +13,9 @@
    but must stay idempotent.
 
 ## Platform constraints
-- ESP32-S3: SRAM is tiny (~512 KB) — the TFLM arena (~2.4 MB) must come from
-  PSRAM (`CONFIG_SPIRAM=y` on the board). Never assume big static buffers in
-  SRAM.
+- ESP32-S3: SRAM is tiny (~512 KB) — the TFLM arena (~2.4 MB) and detector
+  scratch must come from PSRAM (`CONFIG_ESP_SPIRAM=y`, `.ext_ram.bss`), never
+  the 64 KiB internal system heap or ordinary internal-SRAM BSS.
 - Devicetree GPIO references must be guarded with `DT_NODE_EXISTS()` so
   mock/host builds compile without hardware nodes.
 - Zephyr pinned to **v4.5.0**; tflite-micro comes from Zephyr's manifest

@@ -8,6 +8,11 @@
   from planar CHW to the interleaved NHWC RGB888 contract used by both models.
 - 2026-11-27: corrected SSD dequantization, batched tensor indexing and box
   scaling; added C++ decoder coverage to `make test-host`.
+- 2026-11-27: moved TFLM arena and detector scratch from the small system heap
+  to static 16-byte-aligned PSRAM `.ext_ram.bss` buffers on ESP32-S3.
+- 2026-11-27: both target images now compile and link for
+  `esp32s3_eye/esp32s3/procpu` (TFLM with temporary model fixture, ExecuTorch
+  target stub); board/config/C++17/GPIO/include-path defects were fixed.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →
@@ -38,8 +43,8 @@
   set the two GPIO numbers per docs/wiring.md.
 - G4: ov5640_template.overlay is an untested template; node labels must be
   matched against the actual board dts.
-- G5: video driver Kconfig symbol names in app/cfg/hw.conf may need a rename
-  against the pinned Zephyr tree (one-line fix, known-issues #K1).
+- G5: resolved 2026-11-27 — target fragments use the installed Zephyr video
+  symbols and CPU-cluster board target; both images link.
 
 ## Benchmarks
 

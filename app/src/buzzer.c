@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 

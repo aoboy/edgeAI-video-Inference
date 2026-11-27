@@ -85,3 +85,21 @@ dequantization is `(q - zero_point) * scale`, rank-3 `[1,N,...]` tensors are
 indexed by N, and normalized boxes are scaled to the capture frame. A dedicated
 C++ host suite covers layouts A/C, quantization, batching, empty output and
 capacity limits; it runs from `make test-host`.
+
+## D-14 (2026-11-27) — large detector buffers use static PSRAM .ext_ram.bss
+The original backends requested a 2.4 MB TFLM arena and ~270 KB scratch from a
+64 KiB system heap, so target initialization could never succeed. ESP32-S3
+builds now place static, 16-byte-aligned arena/scratch buffers in the Espressif
+`.ext_ram.bss` NOLOAD section via `pg/ext_ram.h`. Host and non-Espressif builds
+fall back to aligned BSS. The board uses `CONFIG_ESP_SPIRAM`, not the stale
+`CONFIG_SPIRAM` name in earlier docs.
+
+## D-15 (2026-11-27) — target builds follow the installed Zephyr APIs
+The target board target is `esp32s3_eye/esp32s3/procpu`; the bare board name is
+no longer accepted by this Zephyr tree. Target configs use `VIDEO_ESP32`,
+`VIDEO_BUFFER_POOL_NUM_MAX`, `VIDEO_BUFFER_POOL_HEAP_SIZE` and the board's
+OV2640 reference sensor. TFLM requires `CONFIG_STD_CPP17`. PIR/buzzer include
+the GPIO API explicitly, generated model C files live under `src/generated/`,
+and `PG_CAMERA_HW` is a prompted Kconfig option because target fragments assign
+it. Empty one-byte model fixtures were used only to compile/link both images and
+were not committed.

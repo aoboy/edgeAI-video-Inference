@@ -55,8 +55,8 @@ if(CONFIG_PG_EMBED_MODEL)
       "PG_EMBED_MODEL is on but app/src/generated/ has no blobs.\n"
       "Run:  make models && make blob   (tools/download_models.sh + tools/blobify.py)")
   endif()
-  target_sources_ifdef(CONFIG_PG_BACKEND_TFLITE app PRIVATE generated/model_tflite.c)
-  target_sources_ifdef(CONFIG_PG_BACKEND_EXECUTORCH app PRIVATE generated/model_pte.c)
+  target_sources_ifdef(CONFIG_PG_BACKEND_TFLITE app PRIVATE src/generated/model_tflite.c)
+  target_sources_ifdef(CONFIG_PG_BACKEND_EXECUTORCH app PRIVATE src/generated/model_pte.c)
 endif()
 
 target_include_directories(app PRIVATE include)

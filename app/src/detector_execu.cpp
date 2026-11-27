@@ -19,14 +19,13 @@
  * (BufferDataLoader ctor, from_blob) are flagged with comments.
  */
 #include "pg/detector.h"
+#include "pg/ext_ram.h"
 #include "pg/log_tags.h"
 #include "pg/preprocess.h"
 #include "pg/ssd_decode.hpp"
 
-#include <cerrno>
-#include <cstring>
-#include <memory>
-#include <vector>
+#include <errno.h>
+#include <string.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -42,6 +41,9 @@ LOG_MODULE_REGISTER(pg_det_execu, CONFIG_LOG_DEFAULT_LEVEL);
 #endif
 
 #if defined(PG_EXECU_REAL)
+#include <memory>
+#include <vector>
+
 #include <executorch/extension/module/module.h>
 #include <executorch/extension/data_loader/buffer_data_loader.h>
 #include <executorch/runtime/core/evalue.h>
@@ -56,7 +58,6 @@ constexpr int kModelChannels = 3;
 
 struct ExecuState {
 	float threshold_pct;
-	uint8_t *rgb888; /* interleaved NHWC scratch buffer  */
 	bool real;       /* real runtime linked (host)       */
 	bool ready;      /* program loaded successfully      */
 	bool stub_warned;
@@ -66,6 +67,14 @@ struct ExecuState {
 };
 
 ExecuState g;
+
+/* Large model buffers live in PSRAM on target, not the internal system heap. */
+static uint8_t g_rgb888[kModelInputW * kModelInputH * kModelChannels]
+	PG_EXT_RAM_BSS;
+#if defined(PG_EXECU_REAL)
+static int8_t g_qbuf[kModelInputW * kModelInputH * kModelChannels]
+	PG_EXT_RAM_BSS;
+#endif
 
 /* ---------------- mock schedule (identical to detector_mock.c) --------------- */
 static const int mock_cls[6] = { 0, 16, 39, 0, 2, 17 };
@@ -132,30 +141,25 @@ int execu_real_detect(const uint16_t *rgb565, int width, int height,
 	using executorch::extension::from_blob;
 
 	int rc = pg_resize_rgb565_to_nhwc_rgb888(rgb565, width, height,
-						 g.rgb888, kModelInputW, kModelInputH);
+						 g_rgb888, kModelInputW, kModelInputH);
 	if (rc != 0) {
 		return rc;
 	}
-	int8_t *qbuf = (int8_t *)k_malloc(kModelInputW * kModelInputH * kModelChannels);
-	if (!qbuf) {
-		return -ENOMEM;
-	}
 	/* Export pipeline quantizes offline (see tools/export_executorch.py):
-	 * the portable-kernel graph takes int8 NHWC RGB in [0,255] centered
-	 * by its first Quantize operator, so we feed raw RGB888-as-int8. */
+	 * the current graph takes int8 NHWC RGB centered by its first Quantize
+	 * operator. Keep the buffer in PSRAM rather than the small heap. */
 	for (int i = 0; i < kModelInputW * kModelInputH * kModelChannels; i++) {
-		qbuf[i] = (int8_t)((int)g.rgb888[i] - 128);
+		g_qbuf[i] = (int8_t)((int)g_rgb888[i] - 128);
 	}
 
 	/* NOTE(API): from_blob signature has churned across ExecuTorch
 	 * releases; if your pinned version differs, adapt here — everything
 	 * else in this file is version-stable. */
-	auto input = from_blob(qbuf,
+	auto input = from_blob(g_qbuf,
 			       std::vector<int64_t>{ 1, kModelInputH, kModelInputW, kModelChannels },
 			       executorch::runtime::etensor::ScalarType::Char);
 
 	auto result = g.module->execute("forward", { input });
-	k_free(qbuf);
 	if (!result.ok()) {
 		LOG_ERR("[PG][EXECU] execute failed: 0x%x", (unsigned)result.error());
 		return -EIO;
@@ -186,12 +190,6 @@ int execu_init(const struct pg_detector_cfg *cfg)
 {
 	memset(&g, 0, sizeof(g));
 	g.threshold_pct = cfg ? (float)cfg->score_threshold_pct : 60.0f;
-
-	g.rgb888 = (uint8_t *)k_malloc(kModelInputW * kModelInputH * kModelChannels);
-	if (!g.rgb888) {
-		LOG_ERR("[PG][EXECU] scratch alloc failed");
-		return -ENOMEM;
-	}
 
 #if defined(PG_EXECU_REAL)
 	g.real = true;

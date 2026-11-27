@@ -22,7 +22,7 @@ JPEG/MP4 capture and streaming come in phase 2 (see `docs/roadmap.md`).
 
 | Part | Choice | Interface |
 |---|---|---|
-| MCU/board | ESP32-S3-CAM (Xtensa LX7, 8 MB PSRAM) | `BOARD ?= esp32s3_eye` in-tree as the camera-reference board; your board is described by one overlay |
+| MCU/board | ESP32-S3-CAM (Xtensa LX7, 8 MB PSRAM) | `BOARD ?= esp32s3_eye/esp32s3/procpu` in-tree as the camera-reference board; your board is described by one overlay |
 | PIR | HC-SR501 (3-pin: VCC / OUT / GND) | GPIO interrupt, active-high OUT |
 | Camera | OV5640 5 MP (DVP 8-bit + SCCB) | Zephyr `video` API (`ovti,ov5640` driver, mainline) |
 | Buzzer | Active buzzer via NPN transistor | GPIO, 250 ms beep pattern for 4 s |

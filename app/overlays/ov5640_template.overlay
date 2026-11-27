@@ -1,7 +1,7 @@
 /*
  * OV5640 sensor template overlay — OPTIONAL, apply manually:
  *
- *   west build -b esp32s3_eye app -- \
+ *   west build -b esp32s3_eye/esp32s3/procpu app -- \
  *     -DEXTRA_DTC_OVERLAY_FILE="$(PWD)/app/overlays/pg_hardware.overlay;$(PWD)/app/overlays/ov5640_template.overlay"
  *
  * STATUS: template, not auto-verified. The in-tree esp32s3_eye board ships a

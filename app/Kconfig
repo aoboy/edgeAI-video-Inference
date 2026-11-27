@@ -53,9 +53,9 @@ config PG_TFLM_ARENA_BYTES
 	default 2457600
 	depends on PG_BACKEND_TFLITE
 	help
-	  SSD-MobileNetV1 300x300 int8 needs roughly 2.2-2.4 MB. This buffer
-	  comes from the kernel heap: on ESP32-S3 it must land in PSRAM
-	  (CONFIG_SPIRAM=y). Increase if AllocateTensors fails.
+	  SSD-MobileNetV1 300x300 int8 needs roughly 2.2-2.4 MB. The static
+	  arena is placed in PSRAM via .ext_ram.bss on ESP32-S3
+	  (CONFIG_ESP_SPIRAM=y). Increase if AllocateTensors fails.
 
 config PG_CAMERA_MOCK
 	bool "Use synthetic camera frames instead of the DVP camera"
@@ -65,11 +65,12 @@ config PG_CAMERA_MOCK
 	  pattern) so the full pipeline runs without a camera.
 
 config PG_CAMERA_HW
-	bool
+	bool "Use the hardware DVP camera"
 	default n
 	help
-	  Set by cfg/hw.conf on target builds: compiles camera.c (Zephyr video
-	  API against the DVP + sensor drivers) instead of camera_mock.c.
+	  Compiles camera.c (Zephyr video API against the DVP + sensor drivers)
+	  instead of camera_mock.c. Set by cfg/tflite.conf and
+	  cfg/executorch.conf for target builds; host demos keep it off.
 
 config PG_PIR_SIM
 	bool "Simulate PIR motion pulses (host demo only)"

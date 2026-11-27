@@ -30,7 +30,7 @@ export ZEPHYR_BASE
 # Board: esp32s3_eye is Zephyr's in-tree ESP32-S3 camera-reference board and the
 # default carrier for phase 1. Any other ESP32-S3 board works with the mock
 # backend; see docs/wiring.md for adapting the DVP overlay to your module.
-BOARD ?= esp32s3_eye
+BOARD ?= esp32s3_eye/esp32s3/procpu
 
 # Hardware overlay (HC-SR501 PIR + buzzer GPIOs). Applied to target builds;
 # edit the pin numbers in app/overlays/pg_hardware.overlay to match your header.

@@ -89,5 +89,5 @@
 | Region | Used for |
 |---|---|
 | Flash (XIP via cache) | code, `pg_model_blob[]` (~3 MB int8 SSD) |
-| PSRAM (8 MB, `CONFIG_SPIRAM`) | TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), preprocess scratch (270 KB) |
+| PSRAM (8 MB, `CONFIG_ESP_SPIRAM`) | static `.ext_ram.bss`: TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), detector scratch (270–288 KB) |
 | SRAM | threads, stacks (main 16 KB for backends with C++), msgq, video buffer pool |

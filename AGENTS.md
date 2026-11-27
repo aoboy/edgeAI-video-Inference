@@ -90,6 +90,7 @@ an environment). See `docs/environment.md`.
 
 - [ ] `make demo` runs end-to-end on native_sim, console shows IR → CAM → DET → BUZ.
 - [ ] `make test-host` passes.
-- [ ] `make tflite` (and `make executorch`) still build for `BOARD=esp32s3_eye`.
+- [ ] `make tflite` (and `make executorch`) still build for
+  `BOARD=esp32s3_eye/esp32s3/procpu`.
 - [ ] New Kconfig options documented in `app/Kconfig` help text.
 - [ ] `memory/project-state.md` updated (one line: what changed, date).

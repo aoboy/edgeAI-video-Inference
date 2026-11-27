@@ -1,12 +1,12 @@
 # Known issues & gotchas
 
-## K1 — video driver Kconfig symbol names
-`app/cfg/tflite.conf` / `app/cfg/executorch.conf` set
-`CONFIG_VIDEO_ESPRESSIF_DVP=y` and `CONFIG_VIDEO_OV5640=y`.
-If your pinned Zephyr tree renamed these (driver Kconfig files occasionally
-do), the build fails with "unknown symbol". Fix: grep
-`$ZEPHYR_BASE/drivers/video/Kconfig*` for `ESP32.*DVP` / `OV5640` and update
-the two lines. One-minute fix, flagged here so it's not a mystery.
+## K1 — video driver Kconfig symbol names (resolved 2026-11-27)
+Current Zephyr uses `CONFIG_VIDEO_ESP32`, `CONFIG_VIDEO_BUFFER_POOL_NUM_MAX`
+and `CONFIG_VIDEO_BUFFER_POOL_HEAP_SIZE`; the older
+`VIDEO_ESPRESSIF_DVP`/`VIDEO_BUFFER_POOL_NUM_VBUFS`/`SZ_MAX` names are gone.
+The target fragments now use the current names. The stock board also supplies
+an OV2640, so the default build enables `CONFIG_VIDEO_OV2640`; OV5640 requires
+the sensor overlay before enabling its driver.
 
 ## K2 — ESP32-S3 DVP capture bug (upstream, fixed)
 Zephyr issue #101995: OV2640 driver initialized but `video_dequeue()` timed out
@@ -27,10 +27,11 @@ that doc — deliberate, so nobody burns an hour on a mysterious link error.
 
 ## K5 — TFLM arena needs PSRAM
 `AllocateTensors()` needs ~2.4 MB; ESP32-S3 SRAM is ~512 KB. Board must enable
-`CONFIG_SPIRAM=y` (esp32s3_eye does). Symptom if missing: `[PG][DET] arena
-alloc ... failed`. The buffer comes from the kernel heap at runtime — increasing
-`CONFIG_PG_TFLM_ARENA_BYTES` beyond ~3 MB may exhaust PSRAM alongside the video
-buffer pool; tune both together.
+`CONFIG_ESP_SPIRAM=y` (esp32s3_eye does). The arena and preprocessing scratch
+are static `.ext_ram.bss` buffers, not system-heap allocations. Symptom if the
+section is unavailable: a link-time overflow or `AllocateTensors` failure.
+Increasing `CONFIG_PG_TFLM_ARENA_BYTES` beyond ~3 MB may exhaust PSRAM alongside
+the video buffer pool; tune both together.
 
 ## K6 — ExecuTorch on target is a stub (phase 1)
 No mainline Xtensa backend. Target image logs `[PG][EXECU] ... stub` and runs
@@ -58,3 +59,8 @@ package names never change. If an apt package name changed in 26.04, edit the
 ## K10 — `make demo` needs ~200 MB host RAM and SDL2 optional
 native_sim builds with `libsdl2-dev` present can attach a display; without it,
 the simulator runs headless — console output is the deliverable either way.
+
+## K11 — C++17 is mandatory for current TFLite-Micro
+`CONFIG_STD_CPP17=y` is set in both backend fragments. Current TFLM headers use
+`if constexpr` and `std::is_integral_v`; Zephyr otherwise defaults to C++11 and
+the module fails to compile.
