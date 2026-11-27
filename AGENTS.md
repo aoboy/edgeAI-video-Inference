@@ -21,7 +21,7 @@ the console only. Two firmware variants from one app: **TFLite-Micro** and
 | Build ExecuTorch image | `make executorch` |
 | Build mock image | `make mock` |
 | Run console demo, no hardware | `make demo` (native_sim) |
-| Host unit path | `make test-host` |
+| Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
 | Flash / monitor | `make flash-tflite`, `make monitor` |
 
 Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace

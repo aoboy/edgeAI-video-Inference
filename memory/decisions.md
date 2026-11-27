@@ -77,3 +77,11 @@ produced planar CHW data while both backends copied it directly into NHWC
 inputs, corrupting channel/pixel ordering. The shared helper now emits
 interleaved `RGBRGB...` and its name and host tests make that contract explicit.
 Backends that need CHW must permute inside their export graph.
+
+## D-13 (2026-11-27) — SSD decoder uses int32 dimensions and shared host tests
+TFLM `TfLiteIntArray` and portable ExecuTorch tensor shapes both use 32-bit
+dimensions, so `pg_ssd::TensorRef` no longer assumes `int64_t`. Quantized output
+dequantization is `(q - zero_point) * scale`, rank-3 `[1,N,...]` tensors are
+indexed by N, and normalized boxes are scaled to the capture frame. A dedicated
+C++ host suite covers layouts A/C, quantization, batching, empty output and
+capacity limits; it runs from `make test-host`.

@@ -6,6 +6,8 @@
   `make env-check` verifies `zephyr_rtos`, and setup now reuses active West/SDK.
 - 2026-11-27: restored native_sim compilation and corrected shared preprocessing
   from planar CHW to the interleaved NHWC RGB888 contract used by both models.
+- 2026-11-27: corrected SSD dequantization, batched tensor indexing and box
+  scaling; added C++ decoder coverage to `make test-host`.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →
@@ -15,7 +17,7 @@
   image), one Makefile shim over pure CMake/west builds. Both CMake and
   Makefile exist (user requirement).
 - Host paths that need no hardware: `make demo` (native_sim full pipeline,
-  simulated PIR) and `make test-host` (pure-core unit test, plain gcc).
+  simulated PIR) and `make test-host` (pure-C pipeline + C++ SSD decoder tests).
 - Agent infra: AGENTS.md, 5 skills, this memory dir, graphify assessment +
   opt-in skill.
 

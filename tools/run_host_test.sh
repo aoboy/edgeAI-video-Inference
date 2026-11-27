@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# run_host_test.sh — build+run the pure-core pipeline test on the workstation.
-# No Zephyr, no hardware: compiles the portable files (labels/stats/preprocess/
-# detector_mock) with the host compiler and exercises the alarm decision logic.
-# Kept dependency-light on purpose (plain cc, no cmake) so it runs anywhere.
+# run_host_test.sh — build+run the portable host test suites on the workstation.
+# No Zephyr, no hardware: compiles the pure C core (labels/stats/preprocess/
+# detector_mock) and the C++ SSD decoder tests with the host compilers.
+# Kept dependency-light on purpose (no cmake) so it runs anywhere.
 set -euo pipefail
 
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 CC="${CC:-gcc}"
+CXX="${CXX:-g++}"
 OUT="$ROOT/build/host-test"
 
 mkdir -p "$OUT"
@@ -20,4 +21,10 @@ mkdir -p "$OUT"
   "$ROOT/tests/host/main.c" \
   -o "$OUT/pg_host_test"
 
-exec "$OUT/pg_host_test"
+"$CXX" -std=c++17 -Wall -Wextra -Werror \
+  -I"$ROOT/app/include" \
+  "$ROOT/tests/host/ssd_decode_test.cpp" \
+  -o "$OUT/pg_ssd_decode_test"
+
+"$OUT/pg_host_test"
+"$OUT/pg_ssd_decode_test"

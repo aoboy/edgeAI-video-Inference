@@ -15,7 +15,10 @@ layouts:
 - **C** — 2 tensors raw `boxes[1,N,4]`, `scores[1,N,C]` → threshold + top-k.
   Phase-1 limitation: no NMS and boxes may be anchor-encoded (a centered
   placeholder box is reported; the score is real). Proper anchor decode/NMS is
-  a phase-2 item.
+  a phase-2 item. Both unbatched and rank-3 `[1,N,...]` tensors are handled.
+
+The decoder is host-tested by `tests/host/ssd_decode_test.cpp`; run it together
+with the C pipeline tests via `make test-host`.
 
 ## Why the stock Google SSD needs conversion
 

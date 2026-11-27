@@ -51,7 +51,7 @@ person-guard/
 ├── tools/
 │   ├── blobify.py         # .tflite / .pte -> 16-byte-aligned C array for embedding
 │   └── export_executorch.py  # torch.export -> ExecuTorch .pte (host)
-├── tests/host/            # runs the pure-core pipeline on Xubuntu without hardware
+├── tests/host/            # pure-C pipeline and C++ SSD decoder tests, no hardware
 ├── skills/                # agent skills: build, flash-monitor, models, bench, graphify
 ├── memory/                # project-state.md, decisions.md, constraints.md (agent memory)
 ├── docs/                  # architecture, wiring, model-pipeline, executorch, graphify, known-issues, roadmap

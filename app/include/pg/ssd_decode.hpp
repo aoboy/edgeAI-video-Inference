@@ -30,7 +30,7 @@ struct TensorRef {
 	DType dtype;
 	float scale;        /* dequant scale (1.0f for float tensors) */
 	int zero_point;     /* int8 zero point (0 for float tensors)  */
-	const int64_t *dims;
+	const int32_t *dims; /* TFLM and portable ExecuTorch dimension type */
 	int ndim;
 };
 
@@ -39,11 +39,11 @@ inline float read_scalar(const TensorRef &t, size_t idx)
 	switch (t.dtype) {
 	case DType::Int8: {
 		float v = (float)((const int8_t *)t.data)[idx];
-		return v * t.scale + (float)t.zero_point;
+		return (v - (float)t.zero_point) * t.scale;
 	}
 	case DType::UInt8: {
 		float v = (float)((const uint8_t *)t.data)[idx];
-		return v * t.scale + (float)t.zero_point;
+		return (v - (float)t.zero_point) * t.scale;
 	}
 	case DType::Int32:
 		return (float)((const int32_t *)t.data)[idx];
@@ -62,9 +62,21 @@ inline size_t numel(const TensorRef &t)
 	return n;
 }
 
-/** Flatten a [1,N,...] or [N,...] tensor's leading count. */
-inline int64_t lead_count(const TensorRef &t)
+/** Number of detections in an [N,...] or batched [1,N,...] tensor. */
+inline int64_t detection_count(const TensorRef &t)
 {
+	if (t.ndim >= 2 && t.dims[0] == 1) {
+		return t.dims[1] > 0 ? t.dims[1] : 0;
+	}
+	return t.ndim >= 1 && t.dims[0] > 0 ? t.dims[0] : 0;
+}
+
+/** Boxes use [N,4] or [1,N,4], so rank two is not a batched vector. */
+inline int64_t box_count(const TensorRef &t)
+{
+	if (t.ndim >= 3 && t.dims[0] == 1) {
+		return t.dims[1] > 0 ? t.dims[1] : 0;
+	}
 	return t.ndim >= 1 && t.dims[0] > 0 ? t.dims[0] : 0;
 }
 
@@ -96,10 +108,10 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 		}
 		struct pg_detection *d = &out[res.count++];
 		if (normalized && y1 <= 1.5f && x1 <= 1.5f) {
-			d->x1 = (int16_t)(x0 * sx);
-			d->y1 = (int16_t)(y0 * sy);
-			d->x2 = (int16_t)(x1 * sx);
-			d->y2 = (int16_t)(y1 * sy);
+			d->x1 = (int16_t)(x0 * (float)model_w * sx);
+			d->y1 = (int16_t)(y0 * (float)model_h * sy);
+			d->x2 = (int16_t)(x1 * (float)model_w * sx);
+			d->y2 = (int16_t)(y1 * (float)model_h * sy);
 		} else {
 			/* Raw anchor-encoded boxes can't be decoded without
 			 * the anchor table (phase-2 item): report a centered
@@ -122,8 +134,18 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 		const TensorRef &num = ts[3];
 
 		int n = (int)read_scalar(num, 0);
-		if (n > (int)lead_count(boxes)) {
-			n = (int)lead_count(boxes);
+		int64_t available = box_count(boxes);
+		if (detection_count(classes) < available) {
+			available = detection_count(classes);
+		}
+		if (detection_count(scores) < available) {
+			available = detection_count(scores);
+		}
+		if (n > (int)available) {
+			n = (int)available;
+		}
+		if (n < 0) {
+			n = 0;
 		}
 		res.used_nms = true;
 		for (int i = 0; i < n; i++) {
@@ -151,7 +173,7 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 	if (n_tensors == 2) {
 		const TensorRef &boxes = ts[0];
 		const TensorRef &scores = ts[1];
-		int64_t N = lead_count(scores);
+		int64_t N = detection_count(scores);
 		int64_t C = scores.ndim >= 3 ? scores.dims[2] : 1;
 		res.used_nms = false;
 
