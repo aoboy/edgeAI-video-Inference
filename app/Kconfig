@@ -1,0 +1,127 @@
+# person-guard application Kconfig.
+
+mainmenu "person-guard: PIR-triggered person detection on ESP32-S3-CAM"
+
+source "Kconfig.zephyr"
+
+menu "person-guard"
+
+choice PG_BACKEND
+	prompt "Detection backend"
+	default PG_BACKEND_MOCK
+	help
+	  Which inference stack produces detections for the captured frame.
+	  The backend is selected per build via app/cfg/*.conf fragments that
+	  the top-level Makefile passes as EXTRA_CONF_FILE.
+
+config PG_BACKEND_MOCK
+	bool "Mock detector (synthetic detections, no model)"
+	help
+	  Emits rotating fake detections. Always builds, on any board, used by
+	  `make demo` and CI. Console output format is identical to the real
+	  backends.
+
+config PG_BACKEND_TFLITE
+	bool "TensorFlow Lite for Microcontrollers (COCO SSD int8)"
+	depends on CPP
+	select PG_EMBED_MODEL
+	help
+	  Runs voc6_ssd_int8.tflite (SSD-MobileNetV1, 300x300, int8) through
+	  the tflite-micro Zephyr module. Requires CONFIG_TENSORFLOW_LITE_MICRO
+	  which the cfg/tflite.conf fragment sets.
+
+config PG_BACKEND_EXECUTORCH
+	bool "ExecuTorch (portable kernels; host runtime in phase 1)"
+	depends on CPP
+	select PG_EMBED_MODEL
+	help
+	  Phase-1 scope: the ExecuTorch portable runtime executes the exported
+	  .pte on host (native_sim) builds; on the ESP32-S3 target there is no
+	  mainline Xtensa backend yet, so the target image links the portable
+	  stub and says so in the [PG][SYS] banner. See docs/executorch.md.
+
+endchoice
+
+config PG_EMBED_MODEL
+	bool
+	help
+	  Selected by backends that need a model blob embedded in flash
+	  (tools/blobify.py -> app/src/generated/).
+
+config PG_TFLM_ARENA_BYTES
+	int "TFLM tensor arena size (bytes)"
+	default 2457600
+	depends on PG_BACKEND_TFLITE
+	help
+	  SSD-MobileNetV1 300x300 int8 needs roughly 2.2-2.4 MB. This buffer
+	  comes from the kernel heap: on ESP32-S3 it must land in PSRAM
+	  (CONFIG_SPIRAM=y). Increase if AllocateTensors fails.
+
+config PG_CAMERA_MOCK
+	bool "Use synthetic camera frames instead of the DVP camera"
+	default y if PG_BACKEND_MOCK
+	help
+	  Generates deterministic synthetic frames (moving box + person-shaped
+	  pattern) so the full pipeline runs without a camera.
+
+config PG_CAMERA_HW
+	bool
+	default n
+	help
+	  Set by cfg/hw.conf on target builds: compiles camera.c (Zephyr video
+	  API against the DVP + sensor drivers) instead of camera_mock.c.
+
+config PG_PIR_SIM
+	bool "Simulate PIR motion pulses (host demo only)"
+	depends on PG_CAMERA_MOCK
+	default y if PG_BACKEND_MOCK
+	help
+	  Fires a motion event every PG_PIR_SIM_PERIOD_MS so the whole console
+	  pipeline is observable on native_sim with zero hardware.
+
+config PG_PIR_SIM_PERIOD_MS
+	int "Simulated motion period (ms)"
+	depends on PG_PIR_SIM
+	default 5000
+
+config PG_BUZZ_MS
+	int "Buzzer alarm duration (ms)"
+	default 4000
+	help
+	  Product requirement: buzzer beeps 4 seconds when a person is detected.
+
+config PG_BUZZ_PERIOD_MS
+	int "Single beep period inside the alarm (ms)"
+	default 250
+
+config PG_PIR_DEBOUNCE_MS
+	int "PIR debounce window (ms)"
+	default 50
+
+config PG_COOLDOWN_MS
+	int "Cooldown after an alarm before re-arming (ms)"
+	default 1000
+
+config PG_DET_THRESHOLD_PCT
+	int "Person score threshold, percent"
+	default 60
+	help
+	  Detections of class 'person' with score >= this percentage trigger
+	  the buzzer. Non-person classes never trigger.
+
+config PG_MAX_DETECTIONS
+	int "Maximum detections reported per frame"
+	default 8
+
+config PG_STATS
+	bool "Collect and print capture/inference latency stats"
+	default y
+
+config PG_WARMUP_MS
+	int "PIR warm-up suppression window after power-on (ms)"
+	default 60000
+	help
+	  HC-SR501 is unreliable for roughly one minute after power-on; motion
+	  events in this window are ignored (logged once).
+
+endmenu

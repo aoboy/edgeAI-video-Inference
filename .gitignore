@@ -1,0 +1,17 @@
+# Build products
+/build/
+
+# Generated model blobs and downloaded weights
+/app/src/generated/
+/models/*
+!/models/README.md
+*.tflite
+*.pte
+*.tar.gz
+
+# Local tooling and configuration
+/.graphify/
+/this_session.txt
+/local.mk
+__pycache__/
+*.py[cod]

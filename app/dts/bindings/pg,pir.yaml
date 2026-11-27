@@ -1,0 +1,11 @@
+description: person-guard HC-SR501 PIR motion output line
+
+compatible: "pg,pir"
+
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: >
+      GPIO connected to the PIR OUT pin. HC-SR501 drives OUT actively HIGH
+      on motion (3.3 V logic when powered from 5 V via its onboard regulator).

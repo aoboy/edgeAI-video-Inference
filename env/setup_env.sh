@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# setup_env.sh — bootstrap the person-guard build environment on Xubuntu 26.04 LTS.
+#
+# Installs (in order):
+#   1. apt build dependencies (via sudo, only the standard Zephyr set)
+#   2. a project python venv at ~/zephyrproject/.venv with west
+#   3. Zephyr RTOS v4.5.0 workspace at ~/zephyrproject (manifest repo = zephyr)
+#      with the tflite-micro module enabled via manifest.project-filter
+#   4. the Espressif Xtensa toolchain (west espressif install) used by
+#      hal_espressif for ESP32-S3 builds; the Zephyr SDK as a fallback/extra
+#      (native_sim only needs the host gcc, so both steps are allowed to warn)
+#
+# Idempotent: re-running skips completed stages.
+set -euo pipefail
+
+WORKSPACE="${HOME}/zephyrproject"
+ZEPHYR_REV="v4.5.0"
+APT_PKGS=(git cmake ninja-build gperf ccache dfu-util device-tree-compiler wget
+          python3 python3-dev python3-pip python3-setuptools python3-wheel
+          python3-venv libncurses-dev libsdl2-dev)
+
+say() { printf '\n\033[1;32m[setup]\033[0m %s\n' "$*"; }
+
+# ---- 1. apt deps --------------------------------------------------------------
+if command -v cmake >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1 \
+   && command -v dtc >/dev/null 2>&1; then
+  say "apt deps already present, skipping"
+else
+  say "installing apt dependencies (sudo required once)"
+  sudo apt-get update
+  sudo apt-get install -y --no-install-recommends "${APT_PKGS[@]}"
+fi
+
+# ---- 2. venv + west -------------------------------------------------------------
+mkdir -p "$WORKSPACE"
+if [ ! -x "$WORKSPACE/.venv/bin/west" ]; then
+  say "creating python venv at $WORKSPACE/.venv and installing west"
+  python3 -m venv "$WORKSPACE/.venv"
+  "$WORKSPACE/.venv/bin/pip" install --upgrade pip wheel
+  "$WORKSPACE/.venv/bin/pip" install west
+else
+  say "west already installed in $WORKSPACE/.venv"
+fi
+WEST="$WORKSPACE/.venv/bin/west"
+
+# ---- 3. Zephyr workspace ---------------------------------------------------------
+if [ ! -d "$WORKSPACE/zephyr/.git" ]; then
+  say "initializing Zephyr $ZEPHYR_REV workspace at $WORKSPACE"
+  "$WEST" init -m https://github.com/zephyrproject-rtos/zephyr --mr "$ZEPHYR_REV" "$WORKSPACE"
+  (cd "$WORKSPACE" && "$WEST" config manifest.project-filter -- +tflite-micro)
+  (cd "$WORKSPACE" && "$WEST" update)
+else
+  say "Zephyr workspace already present at $WORKSPACE/zephyr"
+  # Make sure tflite-micro is materialized even if the workspace existed
+  # before this script learned about it.
+  if [ ! -d "$WORKSPACE/modules/lib/tflite-micro" ] && \
+     [ ! -d "$WORKSPACE/modules/ai/tflite-micro" ]; then
+    say "enabling tflite-micro module and updating"
+    (cd "$WORKSPACE" && "$WEST" config manifest.project-filter -- +tflite-micro)
+    (cd "$WORKSPACE" && "$WEST" update)
+  fi
+fi
+
+say "installing Zephyr python requirements"
+"$WORKSPACE/.venv/bin/pip" install -r "$WORKSPACE/zephyr/scripts/requirements.txt"
+
+# ---- 4. toolchains ---------------------------------------------------------------
+if [ ! -d "$WORKSPACE/toolchains" ] && [ ! -d "$WORKSPACE/modules/hal/espressif/tools" ]; then
+  say "installing Espressif toolchain (west espressif install)"
+  (cd "$WORKSPACE" && "$WEST" espressif install) \
+    || say "WARNING: west espressif install failed — see docs/known-issues.md #T1"
+else
+  say "Espressif toolchain already present"
+fi
+
+cat <<EOF
+
+[setup] done. Add the venv to your PATH (or let the Makefile find west):
+
+  export PATH="$WORKSPACE/.venv/bin:\$PATH"
+
+Then:
+  make models && make demo     # console pipeline demo, no hardware
+  make tflite                  # TFLM firmware image
+  make executorch              # ExecuTorch firmware image
+EOF

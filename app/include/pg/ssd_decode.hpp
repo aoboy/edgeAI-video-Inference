@@ -1,0 +1,181 @@
+/**
+ * @file ssd_decode.hpp
+ * @brief Shared SSD/person-style output decoding for both real backends.
+ *
+ * Why a shared decoder: TFLite-Micro and ExecuTorch both run graphs exported
+ * from the same SSD-MobileNetV1(+VOC-6 head); duplicating decode logic would
+ * guarantee drift. Both backends adapt their native tensors into the
+ * backend-agnostic TensorRef below.
+ *
+ * Supported output layouts (auto-detected, see docs/model-pipeline.md):
+ *   A. 4 tensors: boxes[N,4], classes[N], scores[N], num[1]
+ *      (post-NMS baked into the graph, e.g. Edge-Impulse/converted SSD)
+ *   B. 1 tensor:  person-style class probabilities [1,C]
+ *      (micro person-detection style; person = index 0)
+ *   C. 2 tensors: raw boxes[1,N,4], scores[1,N,C] (pre-NMS; phase-1 decode
+ *      is threshold + top-k WITHOUT NMS — documented limitation)
+ */
+#ifndef PG_SSD_DECODE_HPP
+#define PG_SSD_DECODE_HPP
+
+#include <cstdint>
+#include <pg/detector.h>
+
+namespace pg_ssd {
+
+enum class DType { Int8, UInt8, Int32, Float32 };
+
+struct TensorRef {
+	const void *data;   /* element 0 of the tensor                */
+	DType dtype;
+	float scale;        /* dequant scale (1.0f for float tensors) */
+	int zero_point;     /* int8 zero point (0 for float tensors)  */
+	const int64_t *dims;
+	int ndim;
+};
+
+inline float read_scalar(const TensorRef &t, size_t idx)
+{
+	switch (t.dtype) {
+	case DType::Int8: {
+		float v = (float)((const int8_t *)t.data)[idx];
+		return v * t.scale + (float)t.zero_point;
+	}
+	case DType::UInt8: {
+		float v = (float)((const uint8_t *)t.data)[idx];
+		return v * t.scale + (float)t.zero_point;
+	}
+	case DType::Int32:
+		return (float)((const int32_t *)t.data)[idx];
+	case DType::Float32:
+	default:
+		return ((const float *)t.data)[idx];
+	}
+}
+
+inline size_t numel(const TensorRef &t)
+{
+	size_t n = 1;
+	for (int i = 0; i < t.ndim; i++) {
+		n *= (size_t)(t.dims[i] > 0 ? t.dims[i] : 0);
+	}
+	return n;
+}
+
+/** Flatten a [1,N,...] or [N,...] tensor's leading count. */
+inline int64_t lead_count(const TensorRef &t)
+{
+	return t.ndim >= 1 && t.dims[0] > 0 ? t.dims[0] : 0;
+}
+
+struct DecodeResult {
+	int count;      /* detections written to out[]                 */
+	bool used_nms;  /* true when the graph did its own post-proc   */
+};
+
+/**
+ * Decode model outputs into pg_detection with coordinates mapped to the
+ * capture frame (frame_w x frame_h). Model output space is model_w x model_h.
+ */
+inline DecodeResult decode(const TensorRef *ts, int n_tensors,
+			   int frame_w, int frame_h, int model_w, int model_h,
+			   float score_threshold, struct pg_detection *out, int max)
+{
+	DecodeResult res = { 0, false };
+	if (!ts || n_tensors <= 0 || !out || max <= 0) {
+		return res;
+	}
+
+	const float sx = (float)frame_w / (float)model_w;
+	const float sy = (float)frame_h / (float)model_h;
+
+	auto push = [&](int coco_id, float score, float y0, float x0,
+			float y1, float x1, bool normalized) {
+		if (res.count >= max || score < score_threshold) {
+			return;
+		}
+		struct pg_detection *d = &out[res.count++];
+		if (normalized && y1 <= 1.5f && x1 <= 1.5f) {
+			d->x1 = (int16_t)(x0 * sx);
+			d->y1 = (int16_t)(y0 * sy);
+			d->x2 = (int16_t)(x1 * sx);
+			d->y2 = (int16_t)(y1 * sy);
+		} else {
+			/* Raw anchor-encoded boxes can't be decoded without
+			 * the anchor table (phase-2 item): report a centered
+			 * box so the console output stays truthful about
+			 * score while flagging geometry via the "object?"... */
+			d->x1 = (int16_t)(frame_w / 4);
+			d->y1 = (int16_t)(frame_h / 4);
+			d->x2 = (int16_t)(frame_w - frame_w / 4);
+			d->y2 = (int16_t)(frame_h - frame_h / 4);
+		}
+		d->coco_id = coco_id;
+		d->score = score;
+	};
+
+	/* Layout A: boxes, classes, scores, num (NMS baked in). */
+	if (n_tensors >= 4) {
+		const TensorRef &boxes = ts[0];
+		const TensorRef &classes = ts[1];
+		const TensorRef &scores = ts[2];
+		const TensorRef &num = ts[3];
+
+		int n = (int)read_scalar(num, 0);
+		if (n > (int)lead_count(boxes)) {
+			n = (int)lead_count(boxes);
+		}
+		res.used_nms = true;
+		for (int i = 0; i < n; i++) {
+			float score = read_scalar(scores, (size_t)i);
+			int cls = (int)read_scalar(classes, (size_t)i);
+			size_t b = (size_t)i * 4;
+			push(cls, score,
+			     read_scalar(boxes, b + 0), read_scalar(boxes, b + 1),
+			     read_scalar(boxes, b + 2), read_scalar(boxes, b + 3),
+			     true);
+		}
+		return res;
+	}
+
+	/* Layout B: single person-style probability tensor. */
+	if (n_tensors == 1) {
+		const TensorRef &probs = ts[0];
+		size_t c = numel(probs);
+		float p_person = c > 0 ? read_scalar(probs, 0) : 0.0f;
+		push(0 /* person */, p_person, 0.25f, 0.25f, 0.75f, 0.75f, true);
+		return res;
+	}
+
+	/* Layout C: raw boxes[1,N,4] + scores[1,N,C]: threshold + top-k, no NMS. */
+	if (n_tensors == 2) {
+		const TensorRef &boxes = ts[0];
+		const TensorRef &scores = ts[1];
+		int64_t N = lead_count(scores);
+		int64_t C = scores.ndim >= 3 ? scores.dims[2] : 1;
+		res.used_nms = false;
+
+		for (int64_t i = 0; i < N; i++) {
+			for (int64_t c = 0; c < C; c++) {
+				float score = read_scalar(scores, (size_t)(i * C + c));
+				if (score < score_threshold) {
+					continue;
+				}
+				size_t b = (size_t)i * 4;
+				push((int)c, score,
+				     read_scalar(boxes, b + 0), read_scalar(boxes, b + 1),
+				     read_scalar(boxes, b + 2), read_scalar(boxes, b + 3),
+				     true);
+				if (res.count >= max) {
+					return res;
+				}
+			}
+		}
+		return res;
+	}
+	return res;
+}
+
+} /* namespace pg_ssd */
+
+#endif /* PG_SSD_DECODE_HPP */

@@ -1,0 +1,119 @@
+# person-guard
+
+ESP32-S3-CAM + Zephyr RTOS security sentinel: an HC-SR501 PIR trips the OV5640
+camera, an on-device neural detector (person + 5 common objects) runs on the
+captured frame, and a buzzer sounds for **4 seconds** when a **person** is seen.
+
+Two interchangeable detection stacks are built from one codebase:
+
+| Image | Backend | Model | Notes |
+|---|---|---|---|
+| `build/tflite`    | TensorFlow Lite for Microcontrollers | COCO SSD int8 (`voc6_ssd_int8.tflite`) | runs on the ESP32-S3 target |
+| `build/executorch`| ExecuTorch (portable kernels)        | `.pte` exported from the same graph  | phase 1: real runtime on host (native_sim), portable stub + mock on target — see `docs/executorch.md` |
+| `build/mock`      | Mock detector + synthetic frames     | none                                 | no-model CI/demo path, always green |
+
+**Phase 1 (this repo):** everything is visible on the console as tagged log
+lines (`[PG][IR]`, `[PG][CAM]`, `[PG][DET]`, `[PG][BUZ]`, `[PG][SYS]`).
+JPEG/MP4 capture and streaming come in phase 2 (see `docs/roadmap.md`).
+
+---
+
+## Hardware
+
+| Part | Choice | Interface |
+|---|---|---|
+| MCU/board | ESP32-S3-CAM (Xtensa LX7, 8 MB PSRAM) | `BOARD ?= esp32s3_eye` in-tree as the camera-reference board; your board is described by one overlay |
+| PIR | HC-SR501 (3-pin: VCC / OUT / GND) | GPIO interrupt, active-high OUT |
+| Camera | OV5640 5 MP (DVP 8-bit + SCCB) | Zephyr `video` API (`ovti,ov5640` driver, mainline) |
+| Buzzer | Active buzzer via NPN transistor | GPIO, 250 ms beep pattern for 4 s |
+
+Pin maps and the HC-SR501 wiring table are in [`docs/wiring.md`](docs/wiring.md).
+The board-specific overlay is [`app/overlays/pg_hardware.overlay`](app/overlays/pg_hardware.overlay) —
+edit the two GPIO numbers there once, then `make flash-tflite`.
+
+## Repository layout
+
+```
+person-guard/
+├── Makefile               # one-shim entry point: make setup / tflite / executorch / demo / flash
+├── AGENTS.md              # instructions for AI coding agents working on this repo
+├── app/                   # the Zephyr application (single app, Kconfig-selected backend)
+│   ├── CMakeLists.txt     # picks detector_*.c(pp) source set from CONFIG_PG_BACKEND_*
+│   ├── Kconfig            # backend choice, buzzer timing, thresholds
+│   ├── prj.conf           # common config (logging, GPIO, libc, C++)
+│   ├── cfg/               # tflite.conf / executorch.conf / mock.conf / hw.conf
+│   ├── include/pg/        # public headers (detector vtable, events, camera, ...)
+│   ├── src/               # main.c state machine + hardware + detectors
+│   └── overlays/          # pg_hardware.overlay (PIR + buzzer pins), ov5640 template
+├── env/
+│   ├── setup_env.sh       # Xubuntu 26.04 bootstrap: apt deps, venv, west, Zephyr v4.5.0, toolchains
+│   └── download_models.sh # fetches/verifies the COCO SSD int8 model
+├── tools/
+│   ├── blobify.py         # .tflite / .pte -> 16-byte-aligned C array for embedding
+│   └── export_executorch.py  # torch.export -> ExecuTorch .pte (host)
+├── tests/host/            # runs the pure-core pipeline on Xubuntu without hardware
+├── skills/                # agent skills: build, flash-monitor, models, bench, graphify
+├── memory/                # project-state.md, decisions.md, constraints.md (agent memory)
+├── docs/                  # architecture, wiring, model-pipeline, executorch, graphify, known-issues, roadmap
+└── models/                # downloaded/embedded model blobs (git-ignored)
+```
+
+## Quickstart (Xubuntu 26.04 LTS)
+
+```bash
+# 1. Environment: apt deps, Python venv, west, Zephyr v4.5.0 + tflite-micro module
+make setup
+
+# 2. Model (one-time; downloads ~3 MB int8 SSD and records its sha256)
+make models
+
+# 3a. No hardware? Full pipeline demo in the console (native_sim):
+make demo
+
+# 3b. Firmware images
+make tflite          # -> build/tflite/zephyr/zephyr.elf  (TFLite Micro backend)
+make executorch      # -> build/executorch/zephyr/zephyr.elf (ExecuTorch backend)
+make all             # both, plus the mock image used by CI
+
+# 4. Flash + monitor
+make flash-tflite
+make monitor         # 115200 8N1 on the board's UART
+```
+
+Everything the user asked to be visible in phase 1 lands on the console:
+
+```text
+[00:00:02.104,000] <inf> person_guard: [PG][SYS] person-guard v0.1.0 backend=tflite-micro board=esp32s3_eye
+[00:00:02.110,000] <inf> person_guard: [PG][SYS] model voc6_ssd_int8.tflite 2957296 B, arena 2457600 B
+[00:00:02.120,000] <inf> person_guard: [PG][IR ] armed, waiting for motion (warm-up up to 60 s on power-on)
+[00:00:19.412,000] <inf> person_guard: [PG][IR ] motion detected
+[00:00:19.413,000] <inf> person_guard: [PG][CAM] capture start 320x240 RGB565
+[00:00:19.531,000] <inf> person_guard: [PG][CAM] frame ok: 153600 B in 118 ms
+[00:00:19.532,000] <inf> person_guard: [PG][DET] inference start (300x300 int8)
+[00:00:19.944,000] <inf> person_guard: [PG][DET] person 0.94 bbox=[64,28,190,220] 412 ms
+[00:00:19.945,000] <inf> person_guard: [PG][DET] bottle 0.71 bbox=[210,150,268,236] (not a person: no alarm)
+[00:00:19.946,000] <inf> person_guard: [PG][BUZ] person detected -> buzzer ON 4000 ms (250 ms pattern)
+[00:00:23.950,000] <inf> person_guard: [PG][BUZ] off
+[00:00:23.951,000] <inf> person_guard: [PG][SYS] loop 4539 ms | det: person 1/1 | avg inf 412 ms
+```
+
+## Classes
+
+VOC-6 subset of COCO (requested): `person`(0), `bicycle`(1), `car`(2),
+`cat`(16), `dog`(17), `bottle`(39). Any other COCO id is reported as
+`object`; only `person` above `CONFIG_PG_DET_THRESHOLD_PCT` (default 60 %)
+triggers the 4-second buzzer.
+
+## Agent tooling in this repo
+
+- [`AGENTS.md`](AGENTS.md) — start every agent session here.
+- [`skills/`](skills/) — build, flash-monitor, models, bench, graphify recipes.
+- [`memory/`](memory/) — durable agent memory: current state, decisions (with
+  rationale), hard constraints.
+- `graphify` — assessed in [`docs/graphify.md`](docs/graphify.md): a local-first
+  knowledge-graph index for coding agents that can cut context/token spend on
+  larger repos; the short verdict and an integration recipe live there.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

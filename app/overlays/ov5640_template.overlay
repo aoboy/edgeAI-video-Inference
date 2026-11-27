@@ -1,0 +1,50 @@
+/*
+ * OV5640 sensor template overlay — OPTIONAL, apply manually:
+ *
+ *   west build -b esp32s3_eye app -- \
+ *     -DEXTRA_DTC_OVERLAY_FILE="$(PWD)/app/overlays/pg_hardware.overlay;$(PWD)/app/overlays/ov5640_template.overlay"
+ *
+ * STATUS: template, not auto-verified. The in-tree esp32s3_eye board ships a
+ * working OV2640 + DVP devicetree; this overlay swaps the sensor to your
+ * 5 MP OV5640 module. Node labels differ between boards, so open
+ *   $ZEPHYR_BASE/boards/espressif/esp32s3_eye/esp32s3_eye.dts
+ * and adjust the nodelabels (the i2c bus, the sensor node name and the
+ * remote-endpoint wiring) to what you find there. The detection pipeline is
+ * sensor-agnostic (it consumes RGB565 frames through the Zephyr video API),
+ * so this overlay only affects capture resolution/quality.
+ */
+
+/* Replace the board's default sensor node with the OV5640 on the same SCCB
+ * bus. Most OV5640 modules answer at 7-bit address 0x3c (0x78 in 8-bit
+ * notation); some modules expose 0x36/0x3d depending on the ID/SID pin —
+ * probe with an i2c scan if SCCB readbacks fail. */
+&i2c0 {
+	ov5640: camera@3c {
+		compatible = "ovti,ov5640";
+		reg = <0x3c>;
+		/* Only if your module wires them to GPIOs (many ESP32-S3-CAM
+		 * carrier boards tie PWDN/RESET statically and omit these): */
+		/* reset-gpios    = <&gpio0 8  GPIO_ACTIVE_LOW>;  */
+		/* powerdown-gpios= <&gpio0 9  GPIO_ACTIVE_HIGH>; */
+
+		port {
+			ov5640_out: endpoint {
+				remote-endpoint = <&dvp_in>;
+			};
+		};
+	};
+};
+
+/* If the board dts named the DVP controller node `dvp` and wired its input
+ * endpoint to the old sensor, disable that sensor here and re-point the DVP
+ * endpoint. Example (adjust nodelabels to your board):
+ *
+ * &ov2640 { status = "disabled"; };
+ * &dvp {
+ *     port {
+ *         dvp_in: endpoint {
+ *             remote-endpoint = <&ov5640_out>;
+ *         };
+ *     };
+ * };
+ */

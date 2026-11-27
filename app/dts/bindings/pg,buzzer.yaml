@@ -1,0 +1,11 @@
+description: person-guard buzzer GPIO (active buzzer behind NPN transistor)
+
+compatible: "pg,buzzer"
+
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: >
+      GPIO driving the buzzer transistor base. HIGH = beep. For a passive
+      buzzer, replace pg,buzzer with a PWM-based node in a later phase.

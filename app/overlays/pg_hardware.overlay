@@ -1,0 +1,29 @@
+/*
+ * person-guard hardware overlay: HC-SR501 PIR + buzzer GPIOs.
+ *
+ * !!!! EDIT THE TWO PIN NUMBERS BELOW TO MATCH YOUR BOARD HEADER !!!!
+ * Default pins below are placeholders chosen to be safe on esp32s3_eye
+ * (they are not used by the camera DVP bus there). See docs/wiring.md for
+ * the HC-SR501 wiring table and the pin-choice rules:
+ *   - avoid the DVP data/clock pins used by the camera on your board
+ *   - avoid strapping pins (GPIO0, GPIO3, GPIO45, GPIO46)
+ *   - PIR OUT is 3.3 V logic: connect directly to the GPIO
+ *   - buzzer goes through an NPN transistor + base resistor, never directly
+ *
+ * Applied automatically by `make tflite|executorch|mock` via
+ * EXTRA_DTC_OVERLAY_FILE. Not applied to `make demo` (native_sim).
+ */
+
+/ {
+	pg_pir: pg-pir {
+		compatible = "pg,pir";
+		/* TODO(your-board): HC-SR501 OUT */
+		gpios = <&gpio0 1 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+	};
+
+	pg_buzzer: pg-buzzer {
+		compatible = "pg,buzzer";
+		/* TODO(your-board): buzzer transistor base */
+		gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
+	};
+};

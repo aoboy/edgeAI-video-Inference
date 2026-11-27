@@ -1,0 +1,64 @@
+# decisions.md — decision log with rationale (agent memory)
+
+Append-only. Each entry: id, date, decision, why, alternatives rejected.
+
+## D-01 (2026-11-24) — PIR = HC-SR501, 3-pin
+User-confirmed hardware. OUT actively driven (3.3 V logic), ~60 s warm-up.
+Firmware consequence: edge-triggered GPIO input + warm-up suppression window
+(`PG_WARMUP_MS=60000`) instead of trying to "read" the analog settle.
+Alternatives: AM312 (chosen against — user picked HC-SR501), break-beam, MLX90614.
+
+## D-02 (2026-11-24) — Camera = OV5640 5 MP on DVP
+User's board carries OV5640. Zephyr mainline has `ovti,ov5640` driver +
+ESP32 DVP controller (capture bug fixed upstream in v4.5-era PR #102875).
+Firmware negotiates RGB565 320x240 — the detector is sensor-agnostic; 5 MP
+is used only if we raise capture resolution later. Default board = in-tree
+`esp32s3_eye` (camera reference board); OV5640 swap ships as a template
+overlay because node labels differ per carrier.
+
+## D-03 (2026-11-24) — Class set = VOC-6
+person, bicycle, car, cat, dog, bottle (COCO ids 0,1,2,16,17,39). User choice.
+Mapping lives in `app/src/labels.c`; unmapped ids report as "object".
+Only person triggers the alarm.
+
+## D-04 (2026-11-24) — TFLM model = COCO SSD int8 300x300
+User choice. Consequence: stock graph has `TFLite_Detection_PostProcess`,
+which tflite-micro does NOT implement → conversion recipe required
+(docs/model-pipeline.md). `pg_ssd::decode()` supports three output layouts so
+the firmware is robust to whichever variant the recipe produces.
+
+## D-05 (2026-11-24) — Build system: pure CMake app + Makefile shim
+User asked for "CMake and Makefile". The app is a standard Zephyr CMake app;
+the top-level Makefile only orchestrates (setup/models/demo/tflite/executorch/
+flash/monitor) and passes `EXTRA_CONF_FILE`/`EXTRA_DTC_OVERLAY_FILE`. No
+invented build logic in the Makefile; all logic stays in CMake/Kconfig.
+
+## D-06 (2026-11-24) — Two "projects" = two firmware images, one codebase
+Instead of duplicating the whole app into app-tflite/ and app-execu/, one
+Zephyr app selects the backend via Kconfig choice; the Makefile produces
+build/tflite and build/executorch. Rationale: shared state machine, shared
+console contract, zero drift between the two; backend sources are physically
+separate files (`detector_tflite.cpp`, `detector_execu.cpp`) so they CAN be
+split into separate apps later with a two-line CMake change.
+
+## D-07 (2026-11-24) — ExecuTorch phase 1 = portable + mock
+ExecuTorch has no mainline Xtensa/ESP32-S3 backend. Phase-1 contract: real
+portable runtime on host (native_sim) when headers are found; target build
+runs a documented stub with mock schedule and honest `[PG][EXECU]` notices.
+Never advertise target-side ExecuTorch execution. Phase 3 re-evaluates.
+
+## D-08 (2026-11-24) — Console = tagged log lines
+User chose log lines over JSON. Fixed tags `[PG][SYS]/[IR ]/[CAM]/[DET]/[BUZ]/
+[STAT]/[EXECU]` defined once in log_tags.h; single-line only, so a later
+parser (phase 2) can parse without regex surprises.
+
+## D-09 (2026-11-24) — Buzzer = GPIO + work-queue beep pattern
+Active buzzer via NPN transistor; 4000 ms total at 250 ms 50 % duty (both
+Kconfig-tunable). Alarm timing runs even without the DT node (console-only
+builds) and posts ALARM_DONE so the pipeline contract never depends on
+hardware presence. Passive-buzzer PWM is a phase-2 option.
+
+## D-10 (2026-11-24) — graphify is opt-in
+Assessment (docs/graphify.md): real, local-first, token-saving in bigger
+repos; at phase-1 size the benefit is moderate. Integrated as a skill +
+git-ignored `.graphify/`; no build step depends on it.

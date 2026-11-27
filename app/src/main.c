@@ -1,0 +1,226 @@
+/**
+ * @file main.c
+ * @brief person-guard state machine.
+ *
+ * Loop: wait for PG_EV_MOTION -> capture -> detect -> (person?) 4 s buzzer
+ * -> cooldown -> armed again. ALARM_DONE events keep the pipeline synchronous
+ * even when the buzzer GPIO is absent (console-only builds).
+ *
+ * Phase 1 output contract: tagged single-line logs (see log_tags.h).
+ */
+#include "pg/buzzer.h"
+#include "pg/camera.h"
+#include "pg/detector.h"
+#include "pg/events.h"
+#include "pg/labels.h"
+#include "pg/log_tags.h"
+#include "pg/pir.h"
+#include "pg/stats.h"
+
+#include <errno.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(person_guard, CONFIG_LOG_DEFAULT_LEVEL);
+
+#define PG_VERSION "0.1.0"
+#define STATS_HEARTBEAT_MS 30000
+
+/* Backend registration: exactly one per build (Kconfig choice). */
+#if defined(CONFIG_PG_BACKEND_TFLITE)
+extern const struct pg_detector_api *pg_backend_tflite_api(void);
+#elif defined(CONFIG_PG_BACKEND_EXECUTORCH)
+extern const struct pg_detector_api *pg_backend_execu_api(void);
+#else
+extern const struct pg_detector_api *pg_backend_mock_api(void);
+#endif
+
+/* Embedded model blob (tools/blobify.py -> app/src/generated/). */
+#if defined(CONFIG_PG_EMBED_MODEL)
+extern const uint8_t pg_model_blob[];
+extern const unsigned int pg_model_blob_len;
+#endif
+
+static void on_motion(void)
+{
+	pg_events_post(PG_EV_MOTION);
+}
+
+static void print_heartbeat(void)
+{
+	char line[96];
+
+	if (pg_stats_format_kind(line, sizeof(line), PG_STAT_CAPTURE) > 0) {
+		LOG_INF("[PG][STAT] %s", line);
+	}
+	if (pg_stats_format_kind(line, sizeof(line), PG_STAT_INFERENCE) > 0) {
+		LOG_INF("[PG][STAT] %s", line);
+	}
+	if (pg_stats_format_kind(line, sizeof(line), PG_STAT_PIPELINE) > 0) {
+		LOG_INF("[PG][STAT] %s", line);
+	}
+	LOG_INF("[PG][STAT] motion=%u alarms=%u frames=%u",
+		g_pg_stats.motion_events, g_pg_stats.person_alarms, g_pg_stats.frames_captured);
+}
+
+int main(void)
+{
+	LOG_INF("[PG][SYS] person-guard v%s backend=%s board=%s",
+		PG_VERSION,
+#if defined(CONFIG_PG_BACKEND_TFLITE)
+		pg_backend_tflite_api()->name,
+#elif defined(CONFIG_PG_BACKEND_EXECUTORCH)
+		pg_backend_execu_api()->name,
+#else
+		pg_backend_mock_api()->name,
+#endif
+		CONFIG_BOARD);
+
+	pg_events_init();
+	pg_buzzer_init();
+
+#if defined(CONFIG_PG_BACKEND_TFLITE)
+	pg_detector_register(pg_backend_tflite_api());
+#elif defined(CONFIG_PG_BACKEND_EXECUTORCH)
+	pg_detector_register(pg_backend_execu_api());
+#else
+	pg_detector_register(pg_backend_mock_api());
+#endif
+
+	struct pg_detector_cfg dcfg = {
+		.score_threshold_pct = CONFIG_PG_DET_THRESHOLD_PCT,
+#if defined(CONFIG_PG_EMBED_MODEL)
+		.model_data = (const char *)pg_model_blob,
+		.model_size = pg_model_blob_len,
+#endif
+	};
+	if (pg_detector_init(&dcfg) != 0) {
+		LOG_ERR("[PG][SYS] detector init failed: halting");
+		return -EFAULT;
+	}
+#if defined(CONFIG_PG_EMBED_MODEL)
+	LOG_INF("[PG][SYS] model embedded: %u B, threshold %d%%",
+		pg_model_blob_len, CONFIG_PG_DET_THRESHOLD_PCT);
+#else
+	LOG_INF("[PG][SYS] no model embedded (backend=%s), threshold %d%%",
+		pg_detector_name(), CONFIG_PG_DET_THRESHOLD_PCT);
+#endif
+
+	if (pg_camera_init() != 0) {
+		LOG_ERR("[PG][SYS] camera init failed: halting");
+		return -EFAULT;
+	}
+	if (pg_pir_init(on_motion) != 0) {
+		LOG_ERR("[PG][SYS] PIR init failed: halting");
+		return -EFAULT;
+	}
+
+	LOG_INF("[PG][SYS] armed: motion -> capture -> detect -> alarm");
+
+	struct pg_detection dets[CONFIG_PG_MAX_DETECTIONS];
+
+	for (;;) {
+		struct pg_event ev;
+
+		int rc = pg_events_wait(&ev, STATS_HEARTBEAT_MS);
+
+		if (rc == -EAGAIN) {
+			print_heartbeat();
+			continue;
+		}
+
+		if (ev.type != PG_EV_MOTION) {
+			continue; /* ALARM_DONE is handled inline below */
+		}
+
+		if (pg_buzzer_active()) {
+			LOG_WRN("[PG][IR ] motion while alarm active: ignored");
+			continue;
+		}
+
+		pg_stats_count_motion();
+
+		/* ---- capture ---- */
+		uint32_t t0 = k_uptime_get_32();
+		struct pg_frame frame;
+
+		rc = pg_camera_capture(&frame);
+		if (rc != 0) {
+			LOG_ERR("[PG][CAM] capture failed: %d (re-arming)", rc);
+			continue;
+		}
+		uint32_t cap_ms = k_uptime_get_32() - t0;
+
+		pg_stats_record(PG_STAT_CAPTURE, cap_ms);
+		pg_stats.frames_captured++;
+		LOG_INF("[PG][CAM] frame ok: %u B, %ux%u, %u ms",
+			(unsigned)frame.size, frame.width, frame.height, cap_ms);
+
+		/* ---- detect ---- */
+		t0 = k_uptime_get_32();
+		int count = 0;
+
+		rc = pg_detector_detect((const uint16_t *)frame.data,
+					frame.width, frame.height,
+					dets, CONFIG_PG_MAX_DETECTIONS, &count);
+		uint32_t inf_ms = k_uptime_get_32() - t0;
+
+		if (rc != 0) {
+			LOG_ERR("[PG][DET] inference failed: %d", rc);
+			continue;
+		}
+		pg_stats_record(PG_STAT_INFERENCE, inf_ms);
+		pg_stats.detections_total += (uint32_t)count;
+
+		/* ---- report + alarm decision ---- */
+		bool person_found = false;
+		float best_person = 0.0f;
+
+		for (int i = 0; i < count; i++) {
+			const struct pg_detection *d = &dets[i];
+
+			LOG_INF("[PG][DET] %s %.2f bbox=[%d,%d,%d,%d]",
+				pg_label_for(d->coco_id), (double)d->score,
+				d->x1, d->y1, d->x2, d->y2);
+			if (pg_is_person(d->coco_id) &&
+			    d->score * 100.0f >= (float)CONFIG_PG_DET_THRESHOLD_PCT) {
+				person_found = true;
+				if (d->score > best_person) {
+					best_person = d->score;
+				}
+			}
+		}
+		if (count == 0) {
+			LOG_INF("[PG][DET] no detections (%u ms)", inf_ms);
+		}
+
+		pg_stats_record(PG_STAT_PIPELINE, cap_ms + inf_ms);
+
+		if (person_found) {
+			pg_stats_count_person_alarm();
+			pg_buzzer_alarm_start((uint32_t)CONFIG_PG_BUZZ_MS);
+			/* ALARM_DONE event lands back in the queue and the
+			 * cooldown below keeps re-triggers honest. */
+		} else {
+			LOG_INF("[PG][DET] no person (threshold %d%%): re-armed",
+				CONFIG_PG_DET_THRESHOLD_PCT);
+		}
+
+		/* ---- cooldown: drain ALARM_DONE if present, then pause ---- */
+		if (person_found) {
+			/* Wait for the alarm to finish instead of spinning. */
+			struct pg_event done;
+
+			if (pg_events_wait(&done, (uint32_t)CONFIG_PG_BUZZ_MS + 2000) == 0 &&
+			    done.type == PG_EV_ALARM_DONE) {
+				/* buzzer.c already logged "off" */
+			} else {
+				LOG_WRN("[PG][BUZ] alarm-done event missed; forcing idle");
+				pg_buzzer_alarm_cancel();
+			}
+		}
+		k_sleep(K_MSEC(CONFIG_PG_COOLDOWN_MS));
+		LOG_INF("[PG][SYS] re-armed (cooldown %d ms elapsed)", CONFIG_PG_COOLDOWN_MS);
+	}
+	return 0;
+}
