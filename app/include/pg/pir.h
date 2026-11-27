@@ -1,8 +1,8 @@
 /**
  * @file pir.h
- * @brief HC-SR501 PIR trigger (or the simulated PIR on host builds).
+ * @brief AM312 PIR trigger (or the simulated PIR on host builds).
  *
- * HC-SR501 notes that shape this driver:
+ * AM312 notes that shape this driver:
  *  - OUT is actively driven: HIGH during the detection window, LOW after
  *    (not open-drain). 3.3 V logic out of the onboard regulator.
  *  - The sensor is unreliable for ~60 s after power-on (warm-up); motion in

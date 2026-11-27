@@ -117,7 +117,17 @@ emits fixed top-K without NMS; full torchvision export remains experimental.
 ## D-17 (2026-11-27) — demo is time-bounded, warm-up override is host-only
 `make demo` runs native_sim through GNU `timeout` for `DEMO_TIMEOUT` seconds
 (default 20, fractional values allowed); Ctrl-C remains an immediate stop.
-Because the real HC-SR501 needs ~60 s to settle, the host mock fragment overrides
+Because the real AM312 needs a settling window, the host mock fragment overrides
 `PG_WARMUP_MS` to 1000 ms so a default run demonstrates the full pipeline.
 Target builds keep the production 60 s suppression; the hardware warm-up is not
 changed or "fixed".
+
+## D-18 (2026-11-27) — exact hardware locked to GOOUUU ESP32-S3-CAM
+The target is a GOOUUU ESP32-S3-CAM with an ESP32-S3-N16R8 (16 MB flash, 8 MB
+octal PSRAM). Its OV camera DVP/SCCB pin map matches Zephyr's esp32s3_eye, so
+that board remains the base, but `goouuu_esp32s3_cam.overlay` overrides flash
+size/partitioning and routes the console to UART0 GPIO43/44 (CH340,
+`/dev/ttyUSB0`) instead of native USB. PIR is an AM312 Mini PIR with OUT on
+GPIO47; buzzer is a KY-012 active-buzzer module with signal on GPIO21. This
+supersedes D-01 (HC-SR501) and the raw-NPN wiring in D-10. The 60 s boot
+suppression remains as a conservative universal PIR warm-up.

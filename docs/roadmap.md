@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Phase 1 — console detection (this repo) ✅
-- [x] HC-SR501 PIR → camera trigger (GPIO, debounce, warm-up suppression)
+- [x] AM312 PIR → camera trigger (GPIO, debounce, warm-up suppression)
 - [x] OV5640/DVP capture via Zephyr video API (+ mock camera)
 - [x] TFLite-Micro backend (COCO SSD int8, PSRAM arena, 3 output layouts)
 - [x] ExecuTorch backend (portable runtime on host; documented target stub)
@@ -35,4 +35,5 @@
 ## Phase 5 — productization
 - [ ] Multi-zone (several PIRs, camera mux)
 - [ ] Event log + web UI
-- [ ] Custom board definition replacing the eye-borrowed overlay
+- [ ] Out-of-tree GOOUUU ESP32-S3-CAM board definition replacing the
+      pin-compatible `esp32s3_eye` base plus overlay

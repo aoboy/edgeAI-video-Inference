@@ -1,4 +1,4 @@
-description: person-guard buzzer GPIO (active buzzer behind NPN transistor)
+description: person-guard KY-012 active buzzer module signal
 
 compatible: "pg,buzzer"
 
@@ -7,5 +7,6 @@ properties:
     type: phandle-array
     required: true
     description: >
-      GPIO driving the buzzer transistor base. HIGH = beep. For a passive
+      GPIO connected to the KY-012 module S/I/O input. HIGH = beep. A bare
+      buzzer requires an NPN transistor and base resistor. For a passive
       buzzer, replace pg,buzzer with a PWM-based node in a later phase.

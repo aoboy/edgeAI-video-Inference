@@ -3,28 +3,28 @@
 ## Block diagram
 
 ```
-                 ┌──────────────────────────────────────────────────────────┐
-                 │                      ESP32-S3 (Zephyr 4.5)               │
- HC-SR501  OUT ──┤ GPIO IRQ                                                 │
-  (3-pin)  VCC ──┤ 5V                       ┌────────────────────────────┐  │
-           GND ──┤ GND                      │        main.c              │  │
-                 │                          │  state machine (single     │  │
- OV5640 DVP ────┤ esp32-dvp  ── video API ──┤  thread, event queue)      │  │
- OV5640 SCCB ───┤ i2c0 (ovti,ov5640)        │                            │  │
-                 │                          │  MOTION → capture → detect │  │
- Buzzer ─────────┤ GPIO (NPN)               │  → person? buzzer 4000 ms  │  │
-                 │                          └───────┬───────────┬────────┘  │
-                 │                    events.c (msgq) │           │ vtable    │
-                 │                    pir.c  buzzer.c │    ┌──────┴─────────┐ │
-                 │                                    │    │ detector backend│ │
-                 │                                    │    │ mock | tflite  │ │
-                 │  8 MB PSRAM: TFLM arena (~2.4 MB)  │    │ | executorch   │ │
-                 │  Flash (XIP): pg_model_blob[]      │    └────────────────┘ │
-                 └──────────────────────────────────────────────────────────┘
-                                            │ console (UART 115200, tagged lines)
-                                            ▼
-                                  [PG][SYS] [PG][IR ] [PG][CAM]
-                                  [PG][DET] [PG][BUZ] [PG][STAT]
+       GOOUUU ESP32-S3-CAM / ESP32-S3-N16R8 (Zephyr 4.5, 16 MB flash)
+┌──────────────────────────────────────────────────────────────────────────┐
+│                                                                          │
+│  AM312 OUT (GPIO47) ── GPIO IRQ          ┌────────────────────────────┐  │
+│  AM312 VCC ─────────── 3.3 V             │        main.c              │  │
+│  AM312 GND ─────────── GND               │  state machine (single     │  │
+│                                           │  thread, event queue)      │  │
+│  OV camera DVP ─────── esp32-dvp ────────┤                            │  │
+│  OV camera SCCB ────── i2c1 GPIO4/5 ─────┤  MOTION → capture → detect │  │
+│                                           │  → person? buzzer 4000 ms  │  │
+│  KY-012 S (GPIO21) ─── GPIO output       └───────┬───────────┬────────┘  │
+│                                                  │           │ vtable    │
+│                                  events.c (msgq) │           │           │
+│                                  pir.c  buzzer.c │    ┌──────┴─────────┐ │
+│                                                  │    │ detector backend│ │
+│  8 MB octal PSRAM: TFLM arena, scratch           │    │ mock | tflite  │ │
+│  16 MB flash (XIP): code, pg_model_blob[]        │    │ | executorch   │ │
+└──────────────────────────────────────────────────┴────┴────────────────┘
+                                           │ UART0 GPIO43/44 → CH340
+                                           ▼ /dev/ttyUSB0, 115200 tagged lines
+                                 [PG][SYS] [PG][IR ] [PG][CAM]
+                                 [PG][DET] [PG][BUZ] [PG][STAT]
 ```
 
 ## State machine (main.c)
@@ -88,6 +88,6 @@
 
 | Region | Used for |
 |---|---|
-| Flash (XIP via cache) | code, `pg_model_blob[]` (~3 MB int8 SSD) |
-| PSRAM (8 MB, `CONFIG_ESP_SPIRAM`) | static `.ext_ram.bss`: TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), detector scratch (270–288 KB) |
-| SRAM | threads, stacks (main 16 KB for backends with C++), msgq, video buffer pool |
+| Flash (16 MB N16R8, XIP via cache) | code and embedded `pg_model_blob[]` (~3 MB int8 SSD) inside the 5.95 MB `image-0` partition |
+| PSRAM (8 MB octal, `CONFIG_ESP_SPIRAM`) | static `.ext_ram.bss`: TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), detector scratch (270–288 KB), video pool |
+| SRAM | threads, stacks (main 16 KB for backends with C++), msgq, kernel data |

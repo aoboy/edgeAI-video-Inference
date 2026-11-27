@@ -43,6 +43,13 @@ config PG_BACKEND_EXECUTORCH
 
 endchoice
 
+config PG_HARDWARE_NAME
+	string "Hardware description"
+	default "GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8)"
+	help
+	  Human-readable hardware name printed in the boot banner. Target builds
+	  use the GOOUUU carrier; host configurations override this string.
+
 config PG_EMBED_MODEL
 	bool
 	help
@@ -123,7 +130,7 @@ config PG_WARMUP_MS
 	int "PIR warm-up suppression window after power-on (ms)"
 	default 60000
 	help
-	  HC-SR501 is unreliable for roughly one minute after power-on; motion
+	  AM312 is unreliable for roughly one minute after power-on; motion
 	  events in this window are ignored (logged once).
 
 endmenu

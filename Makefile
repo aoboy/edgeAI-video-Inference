@@ -27,14 +27,20 @@ WORKSPACE   ?= $(HOME)/zephyrproject
 ZEPHYR_BASE ?= $(WORKSPACE)/zephyr
 export ZEPHYR_BASE
 
-# Board: esp32s3_eye is Zephyr's in-tree ESP32-S3 camera-reference board and the
-# default carrier for phase 1. Any other ESP32-S3 board works with the mock
-# backend; see docs/wiring.md for adapting the DVP overlay to your module.
+# Board: the GOOUUU carrier's camera pin map is compatible with Zephyr's
+# esp32s3_eye reference; the GOOUUU overlay fixes flash geometry and UART0.
+# See docs/wiring.md.
 BOARD ?= esp32s3_eye/esp32s3/procpu
 
-# Hardware overlay (HC-SR501 PIR + buzzer GPIOs). Applied to target builds;
-# edit the pin numbers in app/overlays/pg_hardware.overlay to match your header.
-HW_OVERLAY := -DEXTRA_DTC_OVERLAY_FILE=$(abspath $(OV_DIR)/pg_hardware.overlay)
+# Board + wiring overlays for the exact GOOUUU ESP32-S3-CAM (N16R8):
+# 16 MB flash, 8 MB PSRAM, UART0 console, AM312 on GPIO47, KY-012 on GPIO21.
+BOARD_OVERLAY := $(abspath $(OV_DIR)/goouuu_esp32s3_cam.overlay)
+WIRING_OVERLAY := $(abspath $(OV_DIR)/pg_hardware.overlay)
+HW_OVERLAY := -DEXTRA_DTC_OVERLAY_FILE="$(BOARD_OVERLAY);$(WIRING_OVERLAY)"
+
+FLASH_PORT   ?= /dev/ttyUSB0
+MONITOR_PORT ?= /dev/ttyUSB0
+MONITOR_BAUD ?= 115200
 
 # Per-backend Kconfig fragments (EXTRA_CONF_FILE). Camera-hardware settings
 # are folded into tflite.conf/executorch.conf because west forwards cmake
@@ -71,9 +77,9 @@ help:
 	@echo "  make all            all three firmware images"
 	@echo "  make demo           console pipeline on PC for DEMO_TIMEOUT s (default $(DEMO_TIMEOUT))"
 	@echo
-	@echo "  make flash-tflite   flash build/tflite over USB"
-	@echo "  make flash-execu    flash build/executorch over USB"
-	@echo "  make monitor        115200 console on the board"
+	@echo "  make flash-tflite   flash build/tflite via $(FLASH_PORT)"
+	@echo "  make flash-execu    flash build/executorch via $(FLASH_PORT)"
+	@echo "  make monitor        $(MONITOR_BAUD) console on $(MONITOR_PORT)"
 	@echo
 	@echo "  make test-host      build+run tests/host (pure core on your PC)"
 	@echo "  make export-pte     export the ExecuTorch .pte (host, needs torch)"
@@ -82,6 +88,7 @@ help:
 	@echo "  make clean|pristine wipe build dirs | also remove workspace-local bits"
 	@echo
 	@echo "Variables: BOARD=$(BOARD)  DEMO_TIMEOUT=$(DEMO_TIMEOUT)"
+	@echo "           FLASH_PORT=$(FLASH_PORT)  MONITOR_PORT=$(MONITOR_PORT)"
 	@echo "           WORKSPACE=$(WORKSPACE)  ZEPHYR_BASE=$(ZEPHYR_BASE)"
 
 # ---- environment ------------------------------------------------------------
@@ -146,19 +153,27 @@ demo:
 
 # ---- flash / monitor ---------------------------------------------------------
 flash-tflite:
-	$(WEST) flash -d $(BUILD_ROOT)/tflite
+	$(WEST) flash -d $(BUILD_ROOT)/tflite --esp-device $(FLASH_PORT)
 
 flash-execu:
-	$(WEST) flash -d $(BUILD_ROOT)/executorch
+	$(WEST) flash -d $(BUILD_ROOT)/executorch --esp-device $(FLASH_PORT)
 
 flash-mock:
-	$(WEST) flash -d $(BUILD_ROOT)/mock
+	$(WEST) flash -d $(BUILD_ROOT)/mock --esp-device $(FLASH_PORT)
 
-# Zephyr's runner monitor for espressif boards; fall back to plain minicom if
-# your west version lacks it.
+# The GOOUUU console is UART0 behind the CH340 bridge on /dev/ttyUSB0.
 monitor:
-	$(WEST) build -d $(BUILD_ROOT)/tflite -t monitor || \
-	  minicom -D /dev/ttyUSB0 -b 115200
+	@test -e "$(MONITOR_PORT)" || { \
+	  echo "serial device $(MONITOR_PORT) not found (override with MONITOR_PORT=...)"; \
+	  exit 1; }
+	@echo "Opening $(MONITOR_PORT) at $(MONITOR_BAUD) baud (picocom: Ctrl-A Ctrl-X to quit)"
+	@if command -v picocom >/dev/null 2>&1; then \
+	  picocom -b $(MONITOR_BAUD) $(MONITOR_PORT); \
+	elif command -v minicom >/dev/null 2>&1; then \
+	  minicom -D $(MONITOR_PORT) -b $(MONITOR_BAUD); \
+	else \
+	  echo "install picocom or minicom"; exit 1; \
+	fi
 
 # ---- host-only helpers -------------------------------------------------------
 test-host:

@@ -14,7 +14,7 @@ on ESP32-S3 (sensor never streamed). Fixed upstream (PR #102875, landed on the
 4.5-era tree). We pin **Zephyr v4.5.0** precisely so this fix is included. If
 you move to an older release, capture will hang with `-11` timeouts.
 
-## K3 — HC-SR501 warm-up
+## K3 — AM312 warm-up
 The PIR fires garbage for ~60 s after power-on. Firmware suppresses and logs
 once. Do not "fix" the code when you see `[PG][IR ] motion during PIR warm-up
 ignored` — that is the design working.
@@ -26,8 +26,8 @@ model exists, `make tflite` fails at the missing-blob check with a pointer to
 that doc — deliberate, so nobody burns an hour on a mysterious link error.
 
 ## K5 — TFLM arena needs PSRAM
-`AllocateTensors()` needs ~2.4 MB; ESP32-S3 SRAM is ~512 KB. Board must enable
-`CONFIG_ESP_SPIRAM=y` (esp32s3_eye does). The arena and preprocessing scratch
+`AllocateTensors()` needs ~2.4 MB; ESP32-S3 SRAM is ~512 KB. The GOOUUU N16R8
+enables `CONFIG_ESP_SPIRAM=y` with 8 MB octal PSRAM. The arena and preprocessing scratch
 are static `.ext_ram.bss` buffers, not system-heap allocations. Symptom if the
 section is unavailable: a link-time overflow or `AllocateTensors` failure.
 Increasing `CONFIG_PG_TFLM_ARENA_BYTES` beyond ~3 MB may exhaust PSRAM alongside
@@ -35,21 +35,21 @@ the video buffer pool; tune both together.
 
 ## K6 — ExecuTorch on target is a stub (phase 1)
 No mainline Xtensa backend. Target image logs `[PG][EXECU] ... stub` and runs
-mock detections. Real execution is host-only this phase. See
-docs/executorch.md for the phase-3 plan. Don't remove the stub logs — they are
-the honesty contract.
+mock detections. Real execution is limited to the standalone host harness this
+phase (`make execu-host`). See docs/executorch.md for the phase-3 plan. Don't
+remove the stub logs — they are the honesty contract.
 
 ## K7 — OV5640 SCCB address variance
 Most OV5640 modules answer at 7-bit `0x3c`; some boards (ID/SID pin strapping)
 expose `0x36`/`0x3d`. If sensor init fails, scan the i2c bus and adjust
 `reg = <...>` in the overlay.
 
-## K8 — Carrier-board DVP pin maps differ
-`esp32s3_eye`'s DVP pinctrl is not necessarily your carrier's. If capture
-times out on hardware, diff your board's camera wiring against
-`$ZEPHYR_BASE/boards/espressif/esp32s3_eye/esp32s3_eye.dts` and adjust the
-overlay (docs/wiring.md §3). The firmware's error lines (`no zephyr,camera
-chosen node`, `dequeue timeout`) are designed to tell you which side failed.
+## K8 — Camera pin map and sensor are not yet hardware-verified
+The GOOUUU carrier's OV DVP/SCCB pin map matches
+`$ZEPHYR_BASE/boards/espressif/esp32s3_eye/esp32s3_eye.dts` (GPIO4–18), but the
+fitted sensor and its enable/SCCB address still need bring-up. Apply the OV5640
+template if required. The firmware's error lines (`no zephyr,camera chosen node`,
+`dequeue timeout`) identify which side failed.
 
 ## K9 — Xubuntu 26.04 package drift
 `env/setup_env.sh` pins behavior by *checking for tools* rather than assuming
@@ -61,9 +61,20 @@ native_sim builds with `libsdl2-dev` present can attach a display; without it,
 the simulator runs headless — console output is the deliverable either way.
 `make demo` is bounded by `DEMO_TIMEOUT` (default 20 s); Ctrl-C stops it earlier.
 The host-only config shortens PIR warm-up to 1 s so the default run shows the
-full pipeline, while target builds retain the HC-SR501 60 s warm-up.
+full pipeline, while target builds retain the AM312 60 s warm-up.
 
 ## K11 — C++17 is mandatory for current TFLite-Micro
 `CONFIG_STD_CPP17=y` is set in both backend fragments. Current TFLM headers use
 `if constexpr` and `std::is_integral_v`; Zephyr otherwise defaults to C++11 and
 the module fails to compile.
+
+## K12 — Board flash geometry is not the stock esp32s3_eye default
+The GOOUUU uses an N16R8 (16 MB flash / 8 MB PSRAM). The stock board defaults to
+a 4 MB partition table, so `goouuu_esp32s3_cam.overlay` deletes and replaces it
+with the 16 MB layout and sets `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y`. Without this,
+the large model image cannot fit. Do not remove the board overlay.
+
+## K13 — `/dev/ttyUSB0` is UART0 through CH340
+The GOOUUU has two USB-C ports. Phase-1 console/flashing uses UART0 GPIO43/44
+behind the CH340 bridge (`/dev/ttyUSB0`), not native USB Serial/JTAG
+(`/dev/ttyACM0`). Use `FLASH_PORT` / `MONITOR_PORT` to override the device.

@@ -1,6 +1,6 @@
 /**
  * @file buzzer.c
- * @brief Beep-pattern alarm: PG_BUZZ_MS total at PG_BUZZ_PERIOD_MS period,
+ * @brief KY-012 beep-pattern alarm: PG_BUZZ_MS total at PG_BUZZ_PERIOD_MS,
  *        50 % duty, from the system work queue. If the buzzer DT node is
  *        absent the timing still runs and ALARM_DONE is still posted, so the
  *        pipeline contract holds on mock/host builds (console-only alarm).

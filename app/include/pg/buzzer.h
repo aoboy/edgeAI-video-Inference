@@ -1,6 +1,7 @@
 /**
  * @file buzzer.h
- * @brief 4-second alarm pattern on an active buzzer (GPIO HIGH = beep).
+ * @brief 4-second alarm pattern on a KY-012 active buzzer module
+ *        (GPIO HIGH = beep).
  *
  * The alarm is a beep pattern (PG_BUZZ_PERIOD_MS on/off duty) lasting
  * PG_BUZZ_MS total (default 4000 ms) — the product requirement is "buzzer

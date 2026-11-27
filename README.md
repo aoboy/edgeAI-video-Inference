@@ -1,8 +1,9 @@
 # person-guard
 
-ESP32-S3-CAM + Zephyr RTOS security sentinel: an HC-SR501 PIR trips the OV5640
-camera, an on-device neural detector (person + 5 common objects) runs on the
-captured frame, and a buzzer sounds for **4 seconds** when a **person** is seen.
+GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8) + Zephyr RTOS security sentinel: an AM312
+Mini PIR trips the OV5640 camera, an on-device neural detector (person + 5
+common objects) runs on the captured frame, and the KY-012 active buzzer sounds
+for **4 seconds** when a **person** is seen.
 
 Two interchangeable detection stacks are built from one codebase:
 
@@ -22,14 +23,17 @@ JPEG/MP4 capture and streaming come in phase 2 (see `docs/roadmap.md`).
 
 | Part | Choice | Interface |
 |---|---|---|
-| MCU/board | ESP32-S3-CAM (Xtensa LX7, 8 MB PSRAM) | `BOARD ?= esp32s3_eye/esp32s3/procpu` in-tree as the camera-reference board; your board is described by one overlay |
-| PIR | HC-SR501 (3-pin: VCC / OUT / GND) | GPIO interrupt, active-high OUT |
-| Camera | OV5640 5 MP (DVP 8-bit + SCCB) | Zephyr `video` API (`ovti,ov5640` driver, mainline) |
-| Buzzer | Active buzzer via NPN transistor | GPIO, 250 ms beep pattern for 4 s |
+| MCU/board | GOOUUU ESP32-S3-CAM, ESP32-S3-N16R8 (Xtensa LX7, 16 MB flash, 8 MB octal PSRAM) | `esp32s3_eye` base + `goouuu_esp32s3_cam.overlay` |
+| PIR | AM312 Mini PIR (VCC / OUT / GND) | **OUT → GPIO47**, interrupt, active HIGH |
+| Camera | OV5640 5 MP (DVP 8-bit + SCCB) | Zephyr `video` API; GOOUUU pin map matches `esp32s3_eye` |
+| Buzzer | KY-012 active buzzer module | **S → GPIO21**, 250 ms pattern for 4 s |
+| Serial | CH340 USB-UART | UART0 GPIO43/44, `/dev/ttyUSB0`, 115200 8N1 |
 
-Pin maps and the HC-SR501 wiring table are in [`docs/wiring.md`](docs/wiring.md).
-The board-specific overlay is [`app/overlays/pg_hardware.overlay`](app/overlays/pg_hardware.overlay) —
-edit the two GPIO numbers there once, then `make flash-tflite`.
+Pinout, power and wiring details are in [`docs/wiring.md`](docs/wiring.md).
+Board adaptation lives in
+[`app/overlays/goouuu_esp32s3_cam.overlay`](app/overlays/goouuu_esp32s3_cam.overlay)
+(16 MB flash layout + UART0 console); sensor/peripheral pins live in
+[`app/overlays/pg_hardware.overlay`](app/overlays/pg_hardware.overlay).
 
 ## Repository layout
 
@@ -44,7 +48,7 @@ person-guard/
 │   ├── cfg/               # tflite.conf / executorch.conf / mock.conf / hw.conf
 │   ├── include/pg/        # public headers (detector vtable, events, camera, ...)
 │   ├── src/               # main.c state machine + hardware + detectors
-│   └── overlays/          # pg_hardware.overlay (PIR + buzzer pins), ov5640 template
+│   └── overlays/          # GOOUUU board, AM312/KY-012 wiring, OV5640 template
 ├── env/
 │   ├── setup_env.sh       # fresh-machine fallback; reuses active west/SDK
 │   └── download_models.sh # fetches/verifies the COCO SSD int8 model
@@ -85,14 +89,14 @@ make executorch      # -> build/executorch/zephyr/zephyr.elf (ExecuTorch backend
 make all             # both, plus the mock image used by CI
 
 # 4. Flash + monitor
-make flash-tflite
-make monitor         # 115200 8N1 on the board's UART
+make flash-tflite    # CH340 on /dev/ttyUSB0
+make monitor         # 115200 8N1; override with MONITOR_PORT=...
 ```
 
 Everything the user asked to be visible in phase 1 lands on the console:
 
 ```text
-[00:00:02.104,000] <inf> person_guard: [PG][SYS] person-guard v0.1.0 backend=tflite-micro board=esp32s3_eye
+[00:00:02.104,000] <inf> person_guard: [PG][SYS] person-guard v0.1.0 backend=tflite-micro board=esp32s3_eye/esp32s3/procpu hw="GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8)"
 [00:00:02.110,000] <inf> person_guard: [PG][SYS] model voc6_ssd_int8.tflite 2957296 B, arena 2457600 B
 [00:00:02.120,000] <inf> person_guard: [PG][IR ] armed, waiting for motion (warm-up up to 60 s on power-on)
 [00:00:19.412,000] <inf> person_guard: [PG][IR ] motion detected

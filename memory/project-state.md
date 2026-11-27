@@ -18,9 +18,13 @@
   decoder. Full torchvision export remains experimental and NMS-free.
 - 2026-11-27: `make demo` is bounded by `DEMO_TIMEOUT` (default 20 s), stops on
   Ctrl-C, and uses a host-only 1 s PIR warm-up so the pipeline is visible.
+- 2026-11-27: exact hardware fixed to GOOUUU ESP32-S3-CAM / ESP32-S3-N16R8:
+  AM312 OUT on GPIO47, KY-012 signal on GPIO21, CH340 UART0 console on
+  `/dev/ttyUSB0`, 16 MB flash layout and 8 MB PSRAM. A dedicated board overlay
+  adapts the pin-compatible esp32s3_eye base.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
-  PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →
+  PIR (AM312, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →
   detector (TFLM COCO-SSD int8 | ExecuTorch portable+mock | mock) → buzzer
   4000 ms pattern → cooldown → re-arm. All output as tagged console lines.
 - Two firmware images from one app: `make tflite`, `make executorch` (+ mock
@@ -45,10 +49,10 @@
 - G2: ExecuTorch executes for real in the standalone C++ host harness only;
   target build is a documented stub (no mainline Xtensa backend). The wheel's
   shared x86-64 libraries cannot link into native_sim. Phase 3 item.
-- G3: `pg_hardware.overlay` ships with PLACEHOLDER PIR/buzzer pins — user must
-  set the two GPIO numbers per docs/wiring.md.
-- G4: ov5640_template.overlay is an untested template; node labels must be
-  matched against the actual board dts.
+- G3: resolved 2026-11-27 — exact GOOUUU pins wired: AM312 GPIO47, KY-012
+  GPIO21; board overlay selects UART0 `/dev/ttyUSB0` and 16 MB flash.
+- G4: OV5640 sensor overlay remains an untested template; the GOOUUU DVP pin
+  map matches esp32s3_eye, but the fitted sensor/address still needs bring-up.
 - G5: resolved 2026-11-27 — target fragments use the installed Zephyr video
   symbols and CPU-cluster board target; both images link.
 
@@ -58,7 +62,8 @@
 
 ## Next actions (phase 2 candidates)
 
-1. Real-image bring-up on the user's ESP32-S3-CAM (pins + ov5640 overlay).
+1. Real-image bring-up on the GOOUUU ESP32-S3-CAM: flash mock/TFLM image via
+   `/dev/ttyUSB0`, verify UART console, AM312 GPIO47 and KY-012 GPIO21.
 2. JPEG capture → save/stream (phase 2, docs/roadmap.md).
 3. Wi-Fi snapshot push (phase 2).
 4. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make

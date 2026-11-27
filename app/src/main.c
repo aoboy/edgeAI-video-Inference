@@ -65,7 +65,7 @@ static void print_heartbeat(void)
 
 int main(void)
 {
-	LOG_INF("[PG][SYS] person-guard v%s backend=%s board=%s",
+	LOG_INF("[PG][SYS] person-guard v%s backend=%s board=%s hw=\"%s\"",
 		PG_VERSION,
 #if defined(CONFIG_PG_BACKEND_TFLITE)
 		pg_backend_tflite_api()->name,
@@ -74,7 +74,7 @@ int main(void)
 #else
 		pg_backend_mock_api()->name,
 #endif
-		CONFIG_BOARD);
+		CONFIG_BOARD, CONFIG_PG_HARDWARE_NAME);
 
 	pg_events_init();
 	pg_buzzer_init();

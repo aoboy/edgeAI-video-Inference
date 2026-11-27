@@ -1,6 +1,6 @@
 /**
  * @file pir.c
- * @brief HC-SR501 PIR trigger with warm-up suppression + debounce, or a
+ * @brief AM312 PIR trigger with warm-up suppression + debounce, or a
  *        simulated PIR for host demos (CONFIG_PG_PIR_SIM).
  */
 #include "pg/events.h"
@@ -52,7 +52,7 @@ static void fire_motion(void)
 		if (!g_warmup_warned) {
 			g_warmup_warned = true;
 			LOG_WRN("[PG][IR ] motion during PIR warm-up ignored "
-				"(HC-SR501 needs ~%d s to settle)", CONFIG_PG_WARMUP_MS / 1000);
+				"(AM312 needs ~%d s to settle)", CONFIG_PG_WARMUP_MS / 1000);
 		}
 		return;
 	}

@@ -1,0 +1,118 @@
+/*
+ * GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8) board adaptation.
+ *
+ * The in-tree esp32s3_eye board has the same OV camera DVP/SCCB pin map as the
+ * GOOUUU carrier, so it is used as the base board. This overlay corrects the
+ * hardware differences:
+ *   - 16 MB flash and the matching 16 MB partition layout (N16R8)
+ *   - 8 MB octal PSRAM (already enabled by the base board defconfig)
+ *   - console/shell on UART0 GPIO43/GPIO44, exposed through the CH340
+ *     USB-UART bridge as /dev/ttyUSB0 (not native USB Serial/JTAG)
+ *
+ * PIR and buzzer pins remain in pg_hardware.overlay.
+ */
+
+/ {
+	model = "GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8)";
+
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+	};
+};
+
+&pinctrl {
+	uart0_default: uart0_default {
+		group1 {
+			pinmux = <UART0_TX_GPIO43>,
+				 <UART0_RX_GPIO44>;
+		};
+	};
+};
+
+&uart0 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart0_default>;
+	pinctrl-names = "default";
+};
+
+&flash0 {
+	reg = <0x0 DT_SIZE_M(16)>;
+	ranges = <0x0 0x0 DT_SIZE_M(16)>;
+};
+
+&psram0 {
+	size = <DT_SIZE_M(8)>;
+};
+
+/* Replace the base 4 MB table with the official 16 MB N16R8 layout. */
+&flash0 {
+	/delete-node/ partitions;
+
+	partitions {
+		ranges;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		boot_partition: partition@0 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x0 DT_SIZE_K(64)>;
+			label = "mcuboot";
+		};
+
+		sys_partition: partition@10000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x10000 DT_SIZE_K(64)>;
+			label = "sys";
+		};
+
+		slot0_partition: partition@20000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x20000 DT_SIZE_K(5952)>;
+			label = "image-0";
+		};
+
+		slot1_partition: partition@5f0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x5f0000 DT_SIZE_K(5952)>;
+			label = "image-1";
+		};
+
+		slot0_appcpu_partition: partition@bc0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xbc0000 DT_SIZE_K(1984)>;
+			label = "image-0-appcpu";
+		};
+
+		slot1_appcpu_partition: partition@db0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xdb0000 DT_SIZE_K(1984)>;
+			label = "image-1-appcpu";
+		};
+
+		slot0_lpcore_partition: partition@fa0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xfa0000 DT_SIZE_K(32)>;
+			label = "image-0-lpcore";
+		};
+
+		slot1_lpcore_partition: partition@fa8000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xfa8000 DT_SIZE_K(32)>;
+			label = "image-1-lpcore";
+		};
+
+		storage_partition: partition@fb0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xfb0000 DT_SIZE_K(192)>;
+			label = "storage";
+		};
+
+		coredump_partition: partition@fff000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0xfff000 DT_SIZE_K(4)>;
+			label = "coredump";
+		};
+	};
+};

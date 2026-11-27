@@ -1,14 +1,19 @@
 /*
- * person-guard hardware overlay: HC-SR501 PIR + buzzer GPIOs.
+ * person-guard hardware overlay for the GOOUUU ESP32-S3-CAM.
  *
- * !!!! EDIT THE TWO PIN NUMBERS BELOW TO MATCH YOUR BOARD HEADER !!!!
- * Default pins below are placeholders chosen to be safe on esp32s3_eye
- * (they are not used by the camera DVP bus there). See docs/wiring.md for
- * the HC-SR501 wiring table and the pin-choice rules:
- *   - avoid the DVP data/clock pins used by the camera on your board
- *   - avoid strapping pins (GPIO0, GPIO3, GPIO45, GPIO46)
- *   - PIR OUT is 3.3 V logic: connect directly to the GPIO
- *   - buzzer goes through an NPN transistor + base resistor, never directly
+ * Physical wiring:
+ *   AM312 Mini PIR OUT -> GPIO47
+ *   KY-012 active buzzer S -> GPIO21
+ *
+ * Both pins are exposed on the right-side header of the GOOUUU carrier and do
+ * not overlap its OV camera DVP/SCCB pins (GPIO4-GPIO18) or SD card pins
+ * (GPIO38-GPIO40). GPIO21 is SPI3 MOSI/SCLK on the borrowed esp32s3_eye board,
+ * but SPI/display support is not enabled in this application.
+ *
+ * The AM312 output is actively driven 3.3 V logic. Its pull-down keeps the
+ * input defined while the sensor initializes. The KY-012 is an active buzzer
+ * module with its own driver input; connect module VCC/GND as required and the
+ * S pin to GPIO21. Do not connect a bare buzzer directly to the GPIO.
  *
  * Applied automatically by `make tflite|executorch|mock` via
  * EXTRA_DTC_OVERLAY_FILE. Not applied to `make demo` (native_sim).
@@ -17,13 +22,13 @@
 / {
 	pg_pir: pg-pir {
 		compatible = "pg,pir";
-		/* TODO(your-board): HC-SR501 OUT */
-		gpios = <&gpio0 1 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+		/* AM312 Mini PIR OUT */
+		gpios = <&gpio1 15 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
 	};
 
 	pg_buzzer: pg-buzzer {
 		compatible = "pg,buzzer";
-		/* TODO(your-board): buzzer transistor base */
-		gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
+		/* KY-012 active buzzer module signal */
+		gpios = <&gpio0 21 GPIO_ACTIVE_HIGH>;
 	};
 };
