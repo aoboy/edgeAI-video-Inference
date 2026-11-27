@@ -1,6 +1,9 @@
 # project-state.md — what is done, what is next (agent memory)
 
-## Status snapshot (updated 2026-11-24)
+## Status snapshot (updated 2026-11-27)
+
+- 2026-11-27: documented and integrated the existing virtualenvwrapper stacks;
+  `make env-check` verifies `zephyr_rtos`, and setup now reuses active West/SDK.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →

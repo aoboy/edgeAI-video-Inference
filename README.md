@@ -61,8 +61,10 @@ person-guard/
 ## Quickstart (Xubuntu 26.04 LTS)
 
 ```bash
-# 1. Environment: apt deps, Python venv, west, Zephyr v4.5.0 + tflite-micro module
-make setup
+# 1. Reuse the installed Zephyr environment (see docs/environment.md).
+#    `make setup` is only a fresh-machine fallback.
+workon zephyr_rtos
+make env-check
 
 # 2. Model (one-time; downloads ~3 MB int8 SSD and records its sha256)
 make models
@@ -103,6 +105,17 @@ VOC-6 subset of COCO (requested): `person`(0), `bicycle`(1), `car`(2),
 `cat`(16), `dog`(17), `bottle`(39). Any other COCO id is reported as
 `object`; only `person` above `CONFIG_PG_DET_THRESHOLD_PCT` (default 60 %)
 triggers the 4-second buzzer.
+
+ExecuTorch export uses the separate preinstalled PyTorch environment:
+
+```bash
+workon pytorch_cu132
+make export-pte
+deactivate
+```
+
+See [`docs/environment.md`](docs/environment.md) for all environment roles,
+validated versions, and the existing Zephyr workspace details.
 
 ## Agent tooling in this repo
 

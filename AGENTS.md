@@ -15,7 +15,7 @@ the console only. Two firmware variants from one app: **TFLite-Micro** and
 
 | Task | Command |
 |---|---|
-| Bootstrap env | `make setup` (Xubuntu 26.04; apt + venv + west + Zephyr v4.5.0 + tflite-micro) |
+| Bootstrap env | `make setup` (fresh machines only; reuses active west + installed SDK) |
 | Fetch model | `make models` |
 | Build TFLM image | `make tflite` |
 | Build ExecuTorch image | `make executorch` |
@@ -24,9 +24,13 @@ the console only. Two firmware variants from one app: **TFLite-Micro** and
 | Host unit path | `make test-host` |
 | Flash / monitor | `make flash-tflite`, `make monitor` |
 
-Never run `west init/update` by hand; `env/setup_env.sh` owns the workspace
+Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace
 layout (`~/zephyrproject`, manifest repo = zephyr v4.5.0, tflite-micro enabled
-via `manifest.project-filter`).
+via `manifest.project-filter`). On the configured workstation, activate the
+existing environment with `workon zephyr_rtos` and verify it with
+`make env-check`; do not run setup for routine builds. Use `pytorch_cu132` for
+ExecuTorch export and `tensorflow` for TFLite conversion (`deactivate` to leave
+an environment). See `docs/environment.md`.
 
 ## Layout map
 

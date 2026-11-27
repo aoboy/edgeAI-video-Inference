@@ -12,7 +12,7 @@ First setup, after changing class set, or after a model re-export.
 
 1. `make models` — downloads the stock COCO SSD int8 300x300 reference and
    records its sha256.
-2. Follow `docs/model-pipeline.md` to produce `models/voc6_ssd_int8.tflite`
+2. `workon tensorflow`, then follow `docs/model-pipeline.md` to produce `models/voc6_ssd_int8.tflite`
    (the stock graph carries TFLite_Detection_PostProcess, which tflite-micro
    cannot execute; the recipe strips/replaces it → raw outputs, layout C).
 3. `make blob` — embeds it as `app/src/generated/model_tflite.c`
@@ -22,8 +22,8 @@ First setup, after changing class set, or after a model re-export.
 
 ## ExecuTorch path
 
-1. `pip install torch torchvision executorch` (pinned versions in
-   docs/executorch.md).
+1. `workon pytorch_cu132` — provides the pinned torch/torchvision/ExecuTorch
+   versions recorded in docs/executorch.md. Do not reinstall them.
 2. `make export-pte` → `models/voc6_ssd.pte` (post-processing baked into the
    graph → layout A).
 3. `make blob` embeds it as `model_pte.c`.

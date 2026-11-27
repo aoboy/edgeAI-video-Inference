@@ -3,7 +3,8 @@
 #
 # Installs (in order):
 #   1. apt build dependencies (via sudo, only the standard Zephyr set)
-#   2. a project python venv at ~/zephyrproject/.venv with west
+#   2. an existing `west` from the active Python environment, or a project
+#      python venv at ~/zephyrproject/.venv with west as a fresh-install fallback
 #   3. Zephyr RTOS v4.5.0 workspace at ~/zephyrproject (manifest repo = zephyr)
 #      with the tflite-micro module enabled via manifest.project-filter
 #   4. the Espressif Xtensa toolchain (west espressif install) used by
@@ -31,17 +32,25 @@ else
   sudo apt-get install -y --no-install-recommends "${APT_PKGS[@]}"
 fi
 
-# ---- 2. venv + west -------------------------------------------------------------
+# ---- 2. existing environment, or venv + west for a fresh machine -----------------
 mkdir -p "$WORKSPACE"
-if [ ! -x "$WORKSPACE/.venv/bin/west" ]; then
+if command -v west >/dev/null 2>&1; then
+  WEST="$(command -v west)"
+  say "reusing west from the active environment: $WEST"
+elif [ -x "$WORKSPACE/.venv/bin/west" ]; then
+  WEST="$WORKSPACE/.venv/bin/west"
+  say "reusing west from $WORKSPACE/.venv"
+else
   say "creating python venv at $WORKSPACE/.venv and installing west"
   python3 -m venv "$WORKSPACE/.venv"
   "$WORKSPACE/.venv/bin/pip" install --upgrade pip wheel
   "$WORKSPACE/.venv/bin/pip" install west
-else
-  say "west already installed in $WORKSPACE/.venv"
+  WEST="$WORKSPACE/.venv/bin/west"
 fi
-WEST="$WORKSPACE/.venv/bin/west"
+PYTHON="$(dirname "$WEST")/python"
+if [ ! -x "$PYTHON" ]; then
+  PYTHON=python3
+fi
 
 # ---- 3. Zephyr workspace ---------------------------------------------------------
 if [ ! -d "$WORKSPACE/zephyr/.git" ]; then
@@ -61,25 +70,36 @@ else
   fi
 fi
 
-say "installing Zephyr python requirements"
-"$WORKSPACE/.venv/bin/pip" install -r "$WORKSPACE/zephyr/scripts/requirements.txt"
+if "$PYTHON" -c 'import elftools, pykwalify, yaml' >/dev/null 2>&1; then
+  say "Zephyr python requirements already present in the active environment"
+else
+  say "installing missing Zephyr python requirements"
+  "$PYTHON" -m pip install -r "$WORKSPACE/zephyr/scripts/requirements.txt"
+fi
 
 # ---- 4. toolchains ---------------------------------------------------------------
-if [ ! -d "$WORKSPACE/toolchains" ] && [ ! -d "$WORKSPACE/modules/hal/espressif/tools" ]; then
+if "$WEST" sdk list 2>/dev/null | grep -q 'xtensa-espressif_esp32s3'; then
+  say "ESP32-S3 toolchain already present in the installed Zephyr SDK"
+elif [ -d "$WORKSPACE/toolchains" ] || [ -d "$WORKSPACE/modules/hal/espressif/tools" ]; then
+  say "Espressif toolchain already present in the workspace"
+else
   say "installing Espressif toolchain (west espressif install)"
   (cd "$WORKSPACE" && "$WEST" espressif install) \
     || say "WARNING: west espressif install failed — see docs/known-issues.md #T1"
-else
-  say "Espressif toolchain already present"
 fi
 
 cat <<EOF
 
-[setup] done. Add the venv to your PATH (or let the Makefile find west):
+[setup] done. Using:
+  west: $WEST
+
+Activate the environment that owns west before building (normally
+`workon zephyr_rtos`). If setup created the fallback venv, use:
 
   export PATH="$WORKSPACE/.venv/bin:\$PATH"
 
 Then:
+  make env-check
   make models && make demo     # console pipeline demo, no hardware
   make tflite                  # TFLM firmware image
   make executorch              # ExecuTorch firmware image

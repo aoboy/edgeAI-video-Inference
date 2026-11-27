@@ -44,17 +44,19 @@ EXECU_CONF    := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/executorch.conf)
 MOCK_CONF     := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/mock.conf)
 HOST_MOCK_CONF:= -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/host_mock.conf)
 
-WEST ?= west
+WEST   ?= west
+PYTHON ?= python3
 
 # ---------------------------------------------------------------- targets ----
-.PHONY: help setup deps models blob tflite executorch mock demo all \
+.PHONY: help setup deps env-check models blob tflite executorch mock demo all \
         flash-tflite flash-execu flash-mock monitor clean pristine \
         test-host export-pte
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
 	@echo
-	@echo "  make setup          install apt deps + venv + west + Zephyr v4.5.0 + tflite-micro"
+	@echo "  make env-check      inspect the active Python/Zephyr build environment"
+	@echo "  make setup          fresh-machine setup (reuses active west + installed SDK)"
 	@echo "  make models         download COCO SSD int8 into models/ (sha256-checked)"
 	@echo "  make blob           embed current model blobs as C arrays (tools/blobify.py)"
 	@echo
@@ -80,13 +82,20 @@ setup: deps
 
 deps:
 	@command -v $(WEST) >/dev/null 2>&1 || { \
-	  echo "west not found. Run 'make setup' first (it installs west inside the project venv)."; exit 1; }
+	  echo "west not found. Run 'workon zephyr_rtos' (or 'make setup' on a fresh machine)."; exit 1; }
+
+env-check: deps
+	@echo "Python:  $$(command -v $(PYTHON)) ($$($(PYTHON) --version 2>&1))"
+	@echo "West:    $$(command -v $(WEST)) ($$($(WEST) --version))"
+	@echo "Workspace: $$($(WEST) topdir)"
+	@echo "Zephyr:  $(ZEPHYR_BASE)"
+	@$(WEST) list tflite-micro
 
 models:
 	bash $(PROJECT_ROOT)/env/download_models.sh $(MODELS_DIR)
 
 blob:
-	python3 $(PROJECT_ROOT)/tools/blobify.py --models-dir $(MODELS_DIR) --out-dir $(APP_DIR)/src/generated
+	$(PYTHON) $(PROJECT_ROOT)/tools/blobify.py --models-dir $(MODELS_DIR) --out-dir $(APP_DIR)/src/generated
 
 # ---- builds (all CMake underneath; west is just the driver) -----------------
 # -p auto: pristine when the board/config changes.
@@ -134,7 +143,7 @@ test-host:
 	bash $(PROJECT_ROOT)/tools/run_host_test.sh $(PROJECT_ROOT)
 
 export-pte:
-	python3 $(PROJECT_ROOT)/tools/export_executorch.py --out $(MODELS_DIR)/voc6_ssd.pte
+	$(PYTHON) $(PROJECT_ROOT)/tools/export_executorch.py --out $(MODELS_DIR)/voc6_ssd.pte
 
 # ---- housekeeping -------------------------------------------------------------
 clean:

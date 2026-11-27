@@ -62,3 +62,11 @@ hardware presence. Passive-buzzer PWM is a phase-2 option.
 Assessment (docs/graphify.md): real, local-first, token-saving in bigger
 repos; at phase-1 size the benefit is moderate. Integrated as a skill +
 git-ignored `.graphify/`; no build step depends on it.
+
+## D-11 (2026-11-27) — reuse task-specific virtualenvwrapper environments
+`zephyr_rtos` owns West/Zephyr builds, `pytorch_cu132` owns ExecuTorch export,
+and `tensorflow` owns TFLite conversion. OpenCV and the older espdet/ONNX stack
+remain separate tools. This avoids dependency conflicts and redundant installs.
+`make setup` is now a fresh-machine fallback that reuses active West and SDK
+installations. The existing dirty Zephyr workspace and its local ESP-NN changes
+must be preserved rather than reset to the original v4.5.0 baseline.
