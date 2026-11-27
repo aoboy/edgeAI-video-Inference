@@ -59,6 +59,9 @@ package names never change. If an apt package name changed in 26.04, edit the
 ## K10 — `make demo` needs ~200 MB host RAM and SDL2 optional
 native_sim builds with `libsdl2-dev` present can attach a display; without it,
 the simulator runs headless — console output is the deliverable either way.
+`make demo` is bounded by `DEMO_TIMEOUT` (default 20 s); Ctrl-C stops it earlier.
+The host-only config shortens PIR warm-up to 1 s so the default run shows the
+full pipeline, while target builds retain the HC-SR501 60 s warm-up.
 
 ## K11 — C++17 is mandatory for current TFLite-Micro
 `CONFIG_STD_CPP17=y` is set in both backend fragments. Current TFLM headers use

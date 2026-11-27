@@ -16,6 +16,8 @@
 - 2026-11-27: ExecuTorch 1.5.1 exporter API and 320x320 uint8 NHWC/four-output
   contract fixed; `make execu-host` runs a real-runtime probe through the SSD
   decoder. Full torchvision export remains experimental and NMS-free.
+- 2026-11-27: `make demo` is bounded by `DEMO_TIMEOUT` (default 20 s), stops on
+  Ctrl-C, and uses a host-only 1 s PIR warm-up so the pipeline is visible.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →

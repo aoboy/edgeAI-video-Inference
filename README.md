@@ -71,8 +71,10 @@ make env-check
 # 2. Model (one-time; downloads ~3 MB int8 SSD and records its sha256)
 make models
 
-# 3a. No hardware? Full pipeline demo in the console (native_sim):
+# 3a. No hardware? Full pipeline demo in the console (native_sim).
+#     Runs for 20 s by default; Ctrl-C stops early.
 make demo
+DEMO_TIMEOUT=45 make demo   # any positive seconds, fractions allowed
 
 # 3b. Verify real ExecuTorch 1.5.1 runtime + four-output model contract:
 make execu-host

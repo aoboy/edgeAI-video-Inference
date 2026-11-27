@@ -113,3 +113,11 @@ executes the 320x320 uint8 NHWC input, maps four layout-A outputs through the
 firmware's shared decoder, and asserts four detections. The target image remains
 an honest stub. The exporter uses the 1.5.1 `to_edge_transform_and_lower` API and
 emits fixed top-K without NMS; full torchvision export remains experimental.
+
+## D-17 (2026-11-27) — demo is time-bounded, warm-up override is host-only
+`make demo` runs native_sim through GNU `timeout` for `DEMO_TIMEOUT` seconds
+(default 20, fractional values allowed); Ctrl-C remains an immediate stop.
+Because the real HC-SR501 needs ~60 s to settle, the host mock fragment overrides
+`PG_WARMUP_MS` to 1000 ms so a default run demonstrates the full pipeline.
+Target builds keep the production 60 s suppression; the hardware warm-up is not
+changed or "fixed".

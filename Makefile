@@ -48,6 +48,10 @@ WEST   ?= west
 PYTHON ?= python3
 EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 
+# Wall-clock limit for `make demo`; Ctrl-C stops it earlier. Fractional seconds
+# are accepted by GNU timeout (for example DEMO_TIMEOUT=2.5).
+DEMO_TIMEOUT ?= 20
+
 # ---------------------------------------------------------------- targets ----
 .PHONY: help setup deps env-check models blob tflite executorch mock demo all \
         flash-tflite flash-execu flash-mock monitor clean pristine \
@@ -65,7 +69,7 @@ help:
 	@echo "  make executorch     build ExecuTorch firmware     -> build/executorch"
 	@echo "  make mock           build mock-detector firmware  -> build/mock"
 	@echo "  make all            all three firmware images"
-	@echo "  make demo           console-only pipeline on your PC (native_sim, no hardware)"
+	@echo "  make demo           console pipeline on PC for DEMO_TIMEOUT s (default $(DEMO_TIMEOUT))"
 	@echo
 	@echo "  make flash-tflite   flash build/tflite over USB"
 	@echo "  make flash-execu    flash build/executorch over USB"
@@ -77,7 +81,8 @@ help:
 	@echo "  make execu-host     run real ExecuTorch 1.5.1 C++ runtime on the probe"
 	@echo "  make clean|pristine wipe build dirs | also remove workspace-local bits"
 	@echo
-	@echo "Variables: BOARD=$(BOARD)  WORKSPACE=$(WORKSPACE)  ZEPHYR_BASE=$(ZEPHYR_BASE)"
+	@echo "Variables: BOARD=$(BOARD)  DEMO_TIMEOUT=$(DEMO_TIMEOUT)"
+	@echo "           WORKSPACE=$(WORKSPACE)  ZEPHYR_BASE=$(ZEPHYR_BASE)"
 
 # ---- environment ------------------------------------------------------------
 setup: deps
@@ -122,8 +127,22 @@ all: tflite executorch mock
 # console" path that needs nothing but `make setup`.
 HOST_BOARD ?= native_sim
 demo:
+	@[[ "$(DEMO_TIMEOUT)" =~ ^[0-9]+([.][0-9]+)?$$ ]] && \
+	  awk "BEGIN { exit !($(DEMO_TIMEOUT) > 0) }" || { \
+	  echo "DEMO_TIMEOUT must be a positive number of seconds (got '$(DEMO_TIMEOUT)')"; \
+	  exit 2; }
 	$(WEST) build -p auto -d $(BUILD_ROOT)/demo -b $(HOST_BOARD) $(APP_DIR) -- $(HOST_MOCK_CONF)
-	$(BUILD_ROOT)/demo/zephyr/zephyr.exe
+	@echo "[demo] running for $(DEMO_TIMEOUT)s — Ctrl-C stops early"
+	@start=$$(date +%s); \
+	  timeout --foreground "$(DEMO_TIMEOUT)s" \
+	    $(BUILD_ROOT)/demo/zephyr/zephyr.exe; \
+	  rc=$$?; \
+	  elapsed=$$(( $$(date +%s) - start )); \
+	  if [ $$rc -eq 124 ] || [ $$rc -eq 130 ] || [ $$rc -eq 143 ]; then \
+	    echo "[demo] stopped after $${elapsed}s (limit $(DEMO_TIMEOUT)s)"; \
+	  else \
+	    exit $$rc; \
+	  fi
 
 # ---- flash / monitor ---------------------------------------------------------
 flash-tflite:
