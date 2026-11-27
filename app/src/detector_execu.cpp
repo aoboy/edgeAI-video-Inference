@@ -3,11 +3,10 @@
  * @brief ExecuTorch backend — phase 1 "portable + mock".
  *
  * Phase-1 scope (user decision, memory/decisions.md D-07):
- *  - HOST (native_sim, CONFIG_ARCH_POSIX): when the ExecuTorch headers are
- *    available at build time, the real portable runtime runs the exported
- *    voc6_ssd.pte (tools/export_executorch.py) through executorch::extension
- *    ::Module + BufferDataLoader. This is exercised by `make export-pte` +
- *    a native_sim build with the executorch.conf fragment.
+ *  - HOST: the installed wheel ships x86-64 shared libraries, which cannot link
+ *    into Zephyr's static native_sim image. Real runtime validation therefore
+ *    uses the standalone tools/executorch_smoke.cpp harness (`make execu-host`),
+ *    which loads the .pte and decodes its outputs with the firmware's SSD code.
  *  - TARGET (ESP32-S3): ExecuTorch has no mainline Xtensa/ESP backend yet.
  *    The build links the portable stub below: same vtable contract, honest
  *    "[PG][EXECU]" notices, and a mock schedule so the full pipeline
@@ -24,14 +23,6 @@
 #include "pg/preprocess.h"
 #include "pg/ssd_decode.hpp"
 
-#include <errno.h>
-#include <string.h>
-
-#include <zephyr/kernel.h>
-#include <zephyr/logging/log.h>
-
-LOG_MODULE_REGISTER(pg_det_execu, CONFIG_LOG_DEFAULT_LEVEL);
-
 #if defined(CONFIG_ARCH_POSIX)
 #if defined(__has_include)
 #if __has_include(<executorch/extension/module/module.h>)
@@ -40,20 +31,33 @@ LOG_MODULE_REGISTER(pg_det_execu, CONFIG_LOG_DEFAULT_LEVEL);
 #endif
 #endif
 
+/* Standard C++ and ExecuTorch headers must precede Zephyr: Zephyr defines
+ * __unused, which collides with libstdc++'s pthread wrapper on POSIX. */
 #if defined(PG_EXECU_REAL)
 #include <memory>
 #include <vector>
 
-#include <executorch/extension/module/module.h>
 #include <executorch/extension/data_loader/buffer_data_loader.h>
+#include <executorch/extension/module/module.h>
+#include <executorch/extension/tensor/tensor.h>
 #include <executorch/runtime/core/evalue.h>
 #include <executorch/runtime/core/result.h>
 #endif
 
+#include <errno.h>
+#include <string.h>
+
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(pg_det_execu, CONFIG_LOG_DEFAULT_LEVEL);
+
 namespace {
 
-constexpr int kModelInputW = 300;
-constexpr int kModelInputH = 300;
+/* torchvision SSDLite resizes its input to 320x320. The exporter accepts
+ * uint8 NHWC and performs float conversion/layout conversion in-graph. */
+constexpr int kModelInputW = 320;
+constexpr int kModelInputH = 320;
 constexpr int kModelChannels = 3;
 
 struct ExecuState {
@@ -68,11 +72,9 @@ struct ExecuState {
 
 ExecuState g;
 
-/* Large model buffers live in PSRAM on target, not the internal system heap. */
-static uint8_t g_rgb888[kModelInputW * kModelInputH * kModelChannels]
-	PG_EXT_RAM_BSS;
+/* Only the real host runtime needs the input scratch buffer. */
 #if defined(PG_EXECU_REAL)
-static int8_t g_qbuf[kModelInputW * kModelInputH * kModelChannels]
+static uint8_t g_rgb888[kModelInputW * kModelInputH * kModelChannels]
 	PG_EXT_RAM_BSS;
 #endif
 
@@ -145,21 +147,16 @@ int execu_real_detect(const uint16_t *rgb565, int width, int height,
 	if (rc != 0) {
 		return rc;
 	}
-	/* Export pipeline quantizes offline (see tools/export_executorch.py):
-	 * the current graph takes int8 NHWC RGB centered by its first Quantize
-	 * operator. Keep the buffer in PSRAM rather than the small heap. */
-	for (int i = 0; i < kModelInputW * kModelInputH * kModelChannels; i++) {
-		g_qbuf[i] = (int8_t)((int)g_rgb888[i] - 128);
-	}
+	/* The exported graph accepts uint8 NHWC and performs float conversion,
+	 * normalization, and NHWC->NCHW permutation internally. */
+	auto input = from_blob(
+		g_rgb888,
+		std::vector<executorch::aten::SizesType>{
+			1, kModelInputH, kModelInputW, kModelChannels },
+		executorch::aten::ScalarType::Byte);
 
-	/* NOTE(API): from_blob signature has churned across ExecuTorch
-	 * releases; if your pinned version differs, adapt here — everything
-	 * else in this file is version-stable. */
-	auto input = from_blob(g_qbuf,
-			       std::vector<int64_t>{ 1, kModelInputH, kModelInputW, kModelChannels },
-			       executorch::runtime::etensor::ScalarType::Char);
-
-	auto result = g.module->execute("forward", { input });
+	std::vector<executorch::runtime::EValue> inputs{ input };
+	auto result = g.module->execute("forward", inputs);
 	if (!result.ok()) {
 		LOG_ERR("[PG][EXECU] execute failed: 0x%x", (unsigned)result.error());
 		return -EIO;
@@ -188,7 +185,7 @@ int execu_real_detect(const uint16_t *rgb565, int width, int height,
 
 int execu_init(const struct pg_detector_cfg *cfg)
 {
-	memset(&g, 0, sizeof(g));
+	g = ExecuState{};
 	g.threshold_pct = cfg ? (float)cfg->score_threshold_pct : 60.0f;
 
 #if defined(PG_EXECU_REAL)
@@ -202,14 +199,14 @@ int execu_init(const struct pg_detector_cfg *cfg)
 	auto loader = std::make_unique<executorch::extension::BufferDataLoader>(
 		(const void *)cfg->model_data, (size_t)cfg->model_size);
 	g.module = std::make_unique<executorch::extension::Module>(std::move(loader));
-	auto st = g.module->load("forward");
-	if (st.ok()) {
+	auto st = g.module->load_forward();
+	if (st == executorch::runtime::Error::Ok) {
 		g.ready = true;
 		LOG_INF("[PG][EXECU] portable runtime loaded program (%u B), method 'forward'",
 			(unsigned)cfg->model_size);
 	} else {
 		LOG_ERR("[PG][EXECU] program load failed: 0x%x — falling back to "
-			"mock schedule", (unsigned)st.error());
+			"mock schedule", (unsigned)st);
 	}
 #else
 	LOG_WRN("[PG][EXECU] runtime linked but no .pte embedded");

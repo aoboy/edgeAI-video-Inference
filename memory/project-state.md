@@ -13,6 +13,9 @@
 - 2026-11-27: both target images now compile and link for
   `esp32s3_eye/esp32s3/procpu` (TFLM with temporary model fixture, ExecuTorch
   target stub); board/config/C++17/GPIO/include-path defects were fixed.
+- 2026-11-27: ExecuTorch 1.5.1 exporter API and 320x320 uint8 NHWC/four-output
+  contract fixed; `make execu-host` runs a real-runtime probe through the SSD
+  decoder. Full torchvision export remains experimental and NMS-free.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (HC-SR501, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →
@@ -37,8 +40,9 @@
 
 - G1: `voc6_ssd_int8.tflite` must be produced by the conversion recipe in
   docs/model-pipeline.md (stock Google SSD carries an op TFLM lacks).
-- G2: ExecuTorch executes for real on host only; target build is a documented
-  stub (no mainline Xtensa backend). Phase 3 item.
+- G2: ExecuTorch executes for real in the standalone C++ host harness only;
+  target build is a documented stub (no mainline Xtensa backend). The wheel's
+  shared x86-64 libraries cannot link into native_sim. Phase 3 item.
 - G3: `pg_hardware.overlay` ships with PLACEHOLDER PIR/buzzer pins — user must
   set the two GPIO numbers per docs/wiring.md.
 - G4: ov5640_template.overlay is an untested template; node labels must be
@@ -55,5 +59,5 @@
 1. Real-image bring-up on the user's ESP32-S3-CAM (pins + ov5640 overlay).
 2. JPEG capture → save/stream (phase 2, docs/roadmap.md).
 3. Wi-Fi snapshot push (phase 2).
-4. Pin ExecuTorch revision + CI job that runs `make export-pte` and a
-   native_sim executorch demo (phase 3).
+4. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
+   export-pte`, and real-image eager-vs-PTE parity (phase 3).

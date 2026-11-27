@@ -9,7 +9,8 @@ ESP32-S3-CAM + Zephyr RTOS: HC-SR501 PIR triggers the OV5640 camera, a neural
 detector classifies the frame (person + bicycle/car/cat/dog/bottle), and the
 buzzer beeps 4 s when a person is detected. Phase 1 = detection is visible on
 the console only. Two firmware variants from one app: **TFLite-Micro** and
-**ExecuTorch** (phase 1: real runtime on host, portable+mock on target).
+**ExecuTorch** (phase 1: real runtime in a standalone host harness,
+portable+mock on target).
 
 ## Commands
 
@@ -18,7 +19,8 @@ the console only. Two firmware variants from one app: **TFLite-Micro** and
 | Bootstrap env | `make setup` (fresh machines only; reuses active west + installed SDK) |
 | Fetch model | `make models` |
 | Build TFLM image | `make tflite` |
-| Build ExecuTorch image | `make executorch` |
+| Build ExecuTorch image | `make executorch` (target stub) |
+| Verify source ExecuTorch runtime | `make execu-host` (real 1.5.1 C++ harness) |
 | Build mock image | `make mock` |
 | Run console demo, no hardware | `make demo` (native_sim) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
@@ -78,7 +80,8 @@ an environment). See `docs/environment.md`.
 4. ExecuTorch on Xtensa has **no mainline backend** (phase 1 decision; see
    `memory/decisions.md` D-07 and `docs/executorch.md`). Do not advertise
    target-side ExecuTorch execution in docs or logs; the target image runs the
-   portable stub and says so in `[PG][SYS]`.
+   portable stub and says so in `[PG][SYS]`. The installed wheel's shared
+   x86-64 libraries cannot link into Zephyr `native_sim`; use `make execu-host`.
 5. TFLM does not ship `TFLite_Detection_PostProcess`; the model pipeline must
    produce a graph whose post-processing is either baked in or replaced (see
    `docs/model-pipeline.md`). The stock Google SSD tarball is kept only for

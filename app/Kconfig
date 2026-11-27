@@ -35,10 +35,11 @@ config PG_BACKEND_EXECUTORCH
 	depends on CPP
 	select PG_EMBED_MODEL
 	help
-	  Phase-1 scope: the ExecuTorch portable runtime executes the exported
-	  .pte on host (native_sim) builds; on the ESP32-S3 target there is no
-	  mainline Xtensa backend yet, so the target image links the portable
-	  stub and says so in the [PG][SYS] banner. See docs/executorch.md.
+	  Phase-1 scope: a standalone host harness executes the exported .pte
+	  with the real ExecuTorch 1.5.1 C++ runtime; on the ESP32-S3 target
+	  there is no mainline Xtensa backend yet, so the target image links the
+	  portable stub and says so in the [PG][SYS] banner. See
+	  docs/executorch.md.
 
 endchoice
 

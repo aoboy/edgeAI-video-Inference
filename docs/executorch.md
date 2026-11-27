@@ -1,63 +1,83 @@
 # ExecuTorch: current state and plan
 
-## Status (phase 1) — portable + mock
+## Status (phase 1)
 
-PyTorch ExecuTorch ships backends for XNNPACK (ARM/x86), CoreML, MPS, Vulkan,
-Qualcomm, MediaTek, Cadence, Arm Ethos-U. **There is no mainline Xtensa/ESP32
-backend today.** That is the single most important fact for this phase.
+PyTorch ExecuTorch still has **no mainline Xtensa/ESP32-S3 backend**. The
+ESP32-S3 firmware therefore runs the documented portable stub, while the host
+provides two validated paths:
 
-What the repo therefore delivers, per the agreed scope:
-
-| Build | What runs | Where |
+| Path | What runs | Command |
 |---|---|---|
-| `make executorch` on **native_sim** | real ExecuTorch portable runtime + XNNPACK kernels executing `voc6_ssd.pte` | your Xubuntu workstation |
-| `make executorch` on **esp32s3_eye** | portable stub: same vtable, mock schedule, explicit `[PG][EXECU] stub` notices | target |
-| `make tflite` on **esp32s3_eye** | real on-target inference (TFLM) | target |
+| ESP32-S3 `make executorch` | portable stub + mock detections, same vtable and console contract | `make executorch` |
+| Host API/contract probe | real ExecuTorch 1.5.1 C++ runtime loads and executes a `.pte`, then the firmware SSD decoder consumes its outputs | `make execu-host` |
+| Full model export | torchvision SSDLite graph, experimental | `make export-pte` |
 
-The stub exists so the whole pipeline (IR → CAM → DET → BUZ 4 s → cooldown)
-is exercised on hardware *today*, and swapping in a real backend later is a
-single-file change (`detector_execu.cpp`), not a refactor.
+The installed wheel ships **shared x86-64 libraries**. Zephyr's `native_sim`
+produces a static/relocatable image, so the real wheel cannot be linked into
+that simulator. The verified host path is therefore
+`tools/executorch_smoke.cpp`, a standalone C++ harness, not a native_sim
+firmware image.
 
-## Running the real host path
+## Validated versions (2026-11-27)
+
+```text
+Python       3.14.4
+torch        2.14.1+cu132
+torchvision  0.29.1+cu132
+executorch   1.5.1
+```
+
+Activate with `workon pytorch_cu132`. Do not install into `zephyr_rtos`.
+
+## Tensor contract
+
+The exporter and runtime use:
+
+| Direction | Tensor | Shape / dtype |
+|---|---|---|
+| Input | NHWC RGB, raw 0–255 | `uint8[1,320,320,3]` |
+| Output 0 | boxes, normalized y0,x0,y1,x1 | `float32[K,4]` |
+| Output 1 | classes, zero-based COCO ids (person = 0) | `int32[K]` |
+| Output 2 | scores | `float32[K]` |
+| Output 3 | count | `int32[1]`; equals `K` |
+
+The graph performs NHWC→NCHW, `uint8`→`float32`, and division by 255. The
+firmware applies its confidence threshold after execution.
+
+## Commands
 
 ```bash
-pip install torch torchvision executorch   # see versions below
-make export-pte                            # tools/export_executorch.py
-make blob                                  # embeds voc6_ssd.pte
-west build -p auto -d build/execu-host -b native_sim app -- \
-  -DEXTRA_CONF_FILE=$PWD/app/cfg/host_executorch.conf
-./build/execu-host/zephyr/zephyr.exe
+# API + four-output contract smoke (no weight download)
+make execu-host
+
+# Experimental real torchvision export
+workon pytorch_cu132
+make export-pte
+make blob
 ```
 
-API-churn warning (in code comments too): `BufferDataLoader` and `from_blob`
-signatures have changed across releases; when you pin an ExecuTorch version,
-adapt those two call sites in `detector_execu.cpp` first.
-
-## Versions
-
-Pin (and record here) the versions you validated, e.g.:
-
-```
-torch            2.x.y
-executorch       2026-xx snapshot you validated   # fill in on first run
-torchvision      matching torch
-```
-
-## Phase 3 target-side plan (research, not promises)
-
-1. **Watch upstream**: PyTorch ExecuTorch RFCs/backends for Xtensa; Espressif's
-   esp-ml/esp-dl as the likely carrier of an ESP-S3 backend.
-2. **Interim real inference on target stays TFLM** (phase 1 already works).
-3. If/when an Xtensa backend lands: implement `pg_backend_execu_api()` against
-   it, keep the vtable, re-run `skills/bench`, compare against TFLM numbers.
-4. Alternative worth tracking: ExecuTorch **Vulkan/Metal-class** backends won't
-   help here; the realistic target backends are Xtensa-NN (Espressif) or a
-   portable-kernels-only float path (slow: expect 10× TFLM latency).
+`make execu-host` writes `models/voc6_ssd_probe.pte`, compiles the standalone
+harness against the installed runtime, executes it, and asserts four outputs
+and four decoded detections. This verifies the Python exporter API, C++ runtime,
+tensor order, dtypes, and shared decoder agreement.
 
 ## Honest limitations
 
-- `.pte` sizes are larger than int8 `.tflite` (float weights unless you
-  quantize in the export graph); flash is fine (16 MB boards), cache/XIP perf
-  is the watch item.
-- No CI in phase 1 executes the real host path automatically — run it manually
-  once after `make export-pte`.
+- The full detector wrapper returns a fixed top-K by foreground score and does
+  **not** perform NMS. Duplicate boxes are possible; this matches the phase-1
+  raw-SSD limitation, not a production detector.
+- Full torchvision export is experimental. A successful `.pte` must still be
+  compared against eager torchvision outputs on real images.
+- No target-side ExecuTorch execution is claimed. TFLM remains the production
+  ESP32-S3 inference path.
+- ExecuTorch does not run inside `native_sim`; the wheel's shared-library model
+  is incompatible with Zephyr's static simulator build.
+
+## Phase 3 target-side plan
+
+1. Track upstream Xtensa/ESP32-S3 ExecuTorch backends.
+2. Keep TFLM as production until an Xtensa backend matches its latency.
+3. If one lands, implement `pg_backend_execu_api()` against it, preserve the
+   vtable, and compare against TFLM using `skills/bench`.
+4. Add a real-image parity test between eager torchvision, the `.pte` host
+   harness, and the firmware decoder.

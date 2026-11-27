@@ -9,7 +9,7 @@ Two interchangeable detection stacks are built from one codebase:
 | Image | Backend | Model | Notes |
 |---|---|---|---|
 | `build/tflite`    | TensorFlow Lite for Microcontrollers | COCO SSD int8 (`voc6_ssd_int8.tflite`) | runs on the ESP32-S3 target |
-| `build/executorch`| ExecuTorch (portable kernels)        | `.pte` exported from the same graph  | phase 1: real runtime on host (native_sim), portable stub + mock on target — see `docs/executorch.md` |
+| `build/executorch`| ExecuTorch (portable kernels)        | `.pte` exported from the same graph  | phase 1: real 1.5.1 runtime in a standalone host harness, portable stub + mock on target — see `docs/executorch.md` |
 | `build/mock`      | Mock detector + synthetic frames     | none                                 | no-model CI/demo path, always green |
 
 **Phase 1 (this repo):** everything is visible on the console as tagged log
@@ -46,11 +46,13 @@ person-guard/
 │   ├── src/               # main.c state machine + hardware + detectors
 │   └── overlays/          # pg_hardware.overlay (PIR + buzzer pins), ov5640 template
 ├── env/
-│   ├── setup_env.sh       # Xubuntu 26.04 bootstrap: apt deps, venv, west, Zephyr v4.5.0, toolchains
+│   ├── setup_env.sh       # fresh-machine fallback; reuses active west/SDK
 │   └── download_models.sh # fetches/verifies the COCO SSD int8 model
 ├── tools/
 │   ├── blobify.py         # .tflite / .pte -> 16-byte-aligned C array for embedding
-│   └── export_executorch.py  # torch.export -> ExecuTorch .pte (host)
+│   ├── export_executorch.py  # torch.export -> ExecuTorch .pte (host)
+│   ├── executorch_smoke.cpp  # real 1.5.1 C++ runtime + decoder probe
+│   └── run_executorch_smoke.sh
 ├── tests/host/            # pure-C pipeline and C++ SSD decoder tests, no hardware
 ├── skills/                # agent skills: build, flash-monitor, models, bench, graphify
 ├── memory/                # project-state.md, decisions.md, constraints.md (agent memory)
@@ -72,7 +74,10 @@ make models
 # 3a. No hardware? Full pipeline demo in the console (native_sim):
 make demo
 
-# 3b. Firmware images
+# 3b. Verify real ExecuTorch 1.5.1 runtime + four-output model contract:
+make execu-host
+
+# 3c. Firmware images
 make tflite          # -> build/tflite/zephyr/zephyr.elf  (TFLite Micro backend)
 make executorch      # -> build/executorch/zephyr/zephyr.elf (ExecuTorch backend)
 make all             # both, plus the mock image used by CI
@@ -106,16 +111,21 @@ VOC-6 subset of COCO (requested): `person`(0), `bicycle`(1), `car`(2),
 `object`; only `person` above `CONFIG_PG_DET_THRESHOLD_PCT` (default 60 %)
 triggers the 4-second buzzer.
 
-ExecuTorch export uses the separate preinstalled PyTorch environment:
+ExecuTorch has two host paths: `make execu-host` verifies the installed 1.5.1
+runtime and four-output contract without downloading weights; `make export-pte`
+is the experimental full torchvision export.
 
 ```bash
 workon pytorch_cu132
+make execu-host
 make export-pte
 deactivate
 ```
 
-See [`docs/environment.md`](docs/environment.md) for all environment roles,
-validated versions, and the existing Zephyr workspace details.
+The wheel ships shared x86-64 libraries, so real ExecuTorch runs in the
+standalone harness rather than inside Zephyr's static `native_sim` image. See
+[`docs/executorch.md`](docs/executorch.md) and
+[`docs/environment.md`](docs/environment.md) for contracts and versions.
 
 ## Agent tooling in this repo
 

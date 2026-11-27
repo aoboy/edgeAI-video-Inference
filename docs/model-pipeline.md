@@ -5,7 +5,7 @@ Target models (both are "COCO SSD-family, VOC-6 classes"):
 | Backend | File | Input | Outputs on-device |
 |---|---|---|---|
 | TFLite-Micro | `models/voc6_ssd_int8.tflite` | int8 300×300 NHWC RGB | raw SSD (layout C) or baked-NMS (layout A) |
-| ExecuTorch | `models/voc6_ssd.pte` | int8 300×300 NHWC RGB | boxes/scores/labels (layout A) |
+| ExecuTorch | `models/voc6_ssd.pte` | uint8 320×320 NHWC RGB | normalized boxes/classes/scores/count (layout A) |
 
 `pg_ssd::decode()` (`app/include/pg/ssd_decode.hpp`) understands all three
 layouts:
@@ -66,13 +66,16 @@ table in `labels.c` then maps their output ids.
 ## Recipe B: ExecuTorch .pte
 
 ```bash
-pip install torch torchvision executorch   # pinned versions in docs/executorch.md
-make export-pte    # tools/export_executorch.py: torchvision ssdlite → .pte
+workon pytorch_cu132              # pinned versions in docs/executorch.md
+make execu-host                   # API/contract probe: no weight download
+make export-pte                   # experimental full torchvision export
 make blob
 ```
 
-Post-processing (threshold + NMS) is baked into the wrapper module, so the
-on-device decode is layout A.
+The wrapper converts uint8 NHWC to float NCHW in-graph and emits four layout-A
+outputs. It performs fixed top-K selection but **not NMS**; this is documented
+as a phase-1 limitation. Validate a full PTE against eager torchvision before
+using it.
 
 ## Smaller inputs (performance lever)
 
@@ -86,7 +89,9 @@ dims, not a hard-coded 300).
 
 - [ ] `sha256sum` recorded (download_models.sh and blobify both print it)
 - [ ] Model magic bytes: `TFL3` for .tflite
-- [ ] Input tensor: int8, NHWC, 1×300×300×3 (or your chosen size)
+- [ ] TFLM input: int8 NHWC 1×300×300×3 (or chosen size)
+- [ ] ExecuTorch input: uint8 NHWC 1×320×320×3
 - [ ] Output layout matches A, B or C — decode logs a one-time WRN for C
 - [ ] Class ids: person must be **0** (COCO indexing; torchvision exports are
       1-based and the export script shifts them)
+- [ ] `make execu-host` passes the real-runtime four-output contract probe

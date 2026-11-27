@@ -46,11 +46,12 @@ HOST_MOCK_CONF:= -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/host_mock.conf)
 
 WEST   ?= west
 PYTHON ?= python3
+EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 
 # ---------------------------------------------------------------- targets ----
 .PHONY: help setup deps env-check models blob tflite executorch mock demo all \
         flash-tflite flash-execu flash-mock monitor clean pristine \
-        test-host export-pte
+        test-host export-pte export-pte-smoke execu-host
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
@@ -72,6 +73,8 @@ help:
 	@echo
 	@echo "  make test-host      build+run tests/host (pure core on your PC)"
 	@echo "  make export-pte     export the ExecuTorch .pte (host, needs torch)"
+	@echo "  make export-pte-smoke  verify ExecuTorch API with a tiny contract graph"
+	@echo "  make execu-host     run real ExecuTorch 1.5.1 C++ runtime on the probe"
 	@echo "  make clean|pristine wipe build dirs | also remove workspace-local bits"
 	@echo
 	@echo "Variables: BOARD=$(BOARD)  WORKSPACE=$(WORKSPACE)  ZEPHYR_BASE=$(ZEPHYR_BASE)"
@@ -143,7 +146,17 @@ test-host:
 	bash $(PROJECT_ROOT)/tools/run_host_test.sh $(PROJECT_ROOT)
 
 export-pte:
-	$(PYTHON) $(PROJECT_ROOT)/tools/export_executorch.py --out $(MODELS_DIR)/voc6_ssd.pte
+	$(EXECUTORCH_PYTHON) $(PROJECT_ROOT)/tools/export_executorch.py \
+	  --out $(MODELS_DIR)/voc6_ssd.pte
+
+export-pte-smoke:
+	$(EXECUTORCH_PYTHON) $(PROJECT_ROOT)/tools/export_executorch.py --smoke \
+	  --out $(MODELS_DIR)/voc6_ssd_probe.pte
+
+execu-host: export-pte-smoke
+	EXECUTORCH_PYTHON=$(EXECUTORCH_PYTHON) \
+	  bash $(PROJECT_ROOT)/tools/run_executorch_smoke.sh \
+	  $(MODELS_DIR)/voc6_ssd_probe.pte
 
 # ---- housekeeping -------------------------------------------------------------
 clean:

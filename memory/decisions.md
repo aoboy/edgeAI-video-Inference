@@ -103,3 +103,13 @@ the GPIO API explicitly, generated model C files live under `src/generated/`,
 and `PG_CAMERA_HW` is a prompted Kconfig option because target fragments assign
 it. Empty one-byte model fixtures were used only to compile/link both images and
 were not committed.
+
+## D-16 (2026-11-27) — real ExecuTorch validation is standalone, not native_sim
+The installed ExecuTorch 1.5.1 wheel provides x86-64 shared libraries. Zephyr's
+native_sim configures a Generic/static platform and produces a relocatable image,
+so CMake cannot link those shared objects into it. Real runtime validation now
+uses `tools/executorch_smoke.cpp` (`make execu-host`): it loads the probe `.pte`,
+executes the 320x320 uint8 NHWC input, maps four layout-A outputs through the
+firmware's shared decoder, and asserts four detections. The target image remains
+an honest stub. The exporter uses the 1.5.1 `to_edge_transform_and_lower` API and
+emits fixed top-K without NMS; full torchvision export remains experimental.

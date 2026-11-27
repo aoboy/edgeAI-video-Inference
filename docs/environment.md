@@ -48,9 +48,10 @@ workon zephyr_rtos
 make test-host
 make demo
 
-# ExecuTorch model export (host only)
+# ExecuTorch runtime probe / model export (host only)
 deactivate
 workon pytorch_cu132
+make execu-host
 make export-pte
 
 # TensorFlow/TFLite conversion
