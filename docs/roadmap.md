@@ -2,7 +2,7 @@
 
 ## Phase 1 — console detection (this repo) ✅
 - [x] AM312 PIR → camera trigger (GPIO, debounce, warm-up suppression)
-- [x] OV5640/DVP capture via Zephyr video API (+ mock camera)
+- [x] OV2640/DVP capture path via Zephyr video API (+ mock camera)
 - [x] TFLite-Micro backend (COCO SSD int8, PSRAM arena, 3 output layouts)
 - [x] ExecuTorch backend (portable runtime on host; documented target stub)
 - [x] Mock backend + native_sim demo (`make demo`) + host unit test
@@ -11,7 +11,7 @@
       skills/, memory/, graphify assessment)
 
 ## Phase 2 — evidence capture
-- [ ] JPEG capture path (OV5640 JPEG mode or RGB→JPEG encode) on person alarm
+- [ ] JPEG capture path (OV2640 JPEG mode or RGB→JPEG encode) on person alarm
 - [ ] Save last alarm frame(s) to SD card (SPI) / LittleFS partition
 - [ ] Snapshot push over Wi-Fi (esp-wifi → HTTPS POST / MQTT)
 - [ ] Proper SSD anchor decode + NMS for layout C (or migrate to a layout-A

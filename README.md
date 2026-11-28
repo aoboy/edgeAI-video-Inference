@@ -1,7 +1,7 @@
 # person-guard
 
 GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8) + Zephyr RTOS security sentinel: an AM312
-Mini PIR trips the OV5640 camera, an on-device neural detector (person + 5
+Mini PIR trips the OV2640 camera, an on-device neural detector (person + 5
 common objects) runs on the captured frame, and the KY-012 active buzzer sounds
 for **4 seconds** when a **person** is seen.
 
@@ -25,7 +25,7 @@ JPEG/MP4 capture and streaming come in phase 2 (see `docs/roadmap.md`).
 |---|---|---|
 | MCU/board | GOOUUU ESP32-S3-CAM, ESP32-S3-N16R8 (Xtensa LX7, 16 MB flash, 8 MB octal PSRAM) | `esp32s3_eye` base + `goouuu_esp32s3_cam.overlay` |
 | PIR | AM312 Mini PIR (VCC / OUT / GND) | **OUT → GPIO47**, interrupt, active HIGH |
-| Camera | OV5640 5 MP (DVP 8-bit + SCCB) | Zephyr `video` API; GOOUUU pin map matches `esp32s3_eye` |
+| Camera | OV2640 2 MP (DVP 8-bit + SCCB) | Zephyr `video` API; GOOUUU pin map matches `esp32s3_eye`, `CONFIG_VIDEO_OV2640=y` |
 | Buzzer | KY-012 active buzzer module | **S → GPIO21**, 250 ms pattern for 4 s |
 | Serial | CH340 USB-UART | UART0 GPIO43/44, `/dev/ttyUSB0`, 115200 8N1 |
 
@@ -48,7 +48,7 @@ person-guard/
 │   ├── cfg/               # tflite.conf / executorch.conf / mock.conf / hw.conf
 │   ├── include/pg/        # public headers (detector vtable, events, camera, ...)
 │   ├── src/               # main.c state machine + hardware + detectors
-│   └── overlays/          # GOOUUU board, AM312/KY-012 wiring, OV5640 template
+│   └── overlays/          # GOOUUU board, AM312/KY-012 wiring, optional OV5640 template
 ├── env/
 │   ├── setup_env.sh       # fresh-machine fallback; reuses active west/SDK
 │   └── download_models.sh # fetches/verifies the COCO SSD int8 model

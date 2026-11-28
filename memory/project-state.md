@@ -22,9 +22,12 @@
   AM312 OUT on GPIO47, KY-012 signal on GPIO21, CH340 UART0 console on
   `/dev/ttyUSB0`, 16 MB flash layout and 8 MB PSRAM. A dedicated board overlay
   adapts the pin-compatible esp32s3_eye base.
+- 2026-11-28: camera corrected to the fitted OV2640 2 MP (`i2c1` address 0x30);
+  it uses the base devicetree and `CONFIG_VIDEO_OV2640`. OV5640 is optional,
+  non-target upgrade documentation only.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
-  PIR (AM312, 3-pin) → camera (OV5640/DVP via Zephyr video API, or mock) →
+  PIR (AM312, 3-pin) → camera (OV2640/DVP via Zephyr video API, or mock) →
   detector (TFLM COCO-SSD int8 | ExecuTorch portable+mock | mock) → buzzer
   4000 ms pattern → cooldown → re-arm. All output as tagged console lines.
 - Two firmware images from one app: `make tflite`, `make executorch` (+ mock
@@ -51,8 +54,9 @@
   shared x86-64 libraries cannot link into native_sim. Phase 3 item.
 - G3: resolved 2026-11-27 — exact GOOUUU pins wired: AM312 GPIO47, KY-012
   GPIO21; board overlay selects UART0 `/dev/ttyUSB0` and 16 MB flash.
-- G4: OV5640 sensor overlay remains an untested template; the GOOUUU DVP pin
-  map matches esp32s3_eye, but the fitted sensor/address still needs bring-up.
+- G4: target camera is now confirmed as OV2640 and uses the base devicetree at
+  `i2c1`/`0x30`; physical capture is still pending hardware bring-up. The
+  OV5640 template is optional/non-target and unverified.
 - G5: resolved 2026-11-27 — target fragments use the installed Zephyr video
   symbols and CPU-cluster board target; both images link.
 

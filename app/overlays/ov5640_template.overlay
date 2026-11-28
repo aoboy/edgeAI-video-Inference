@@ -1,5 +1,6 @@
 /*
- * OV5640 sensor overlay — OPTIONAL, apply when the fitted camera is OV5640.
+ * OV5640 sensor overlay — OPTIONAL UPGRADE ONLY. The target GOOUUU
+ * ESP32-S3-CAM uses an OV2640 and does not apply this overlay.
  *
  * GOOUUU ESP32-S3-CAM has the same DVP/SCCB pin map as esp32s3_eye:
  *   i2c1 GPIO4/5, DVP GPIO6-GPIO18.

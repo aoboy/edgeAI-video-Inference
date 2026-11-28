@@ -1,9 +1,9 @@
 /**
  * @file camera.c
  * @brief Hardware camera: Zephyr video API over the ESP32-S3 DVP controller +
- *        sensor (OV2640 on the stock esp32s3_eye board; OV5640 via the
- *        ov5640_template overlay). Negotiates RGB565 320x240 — the detector
- *        is sensor-agnostic.
+ *        sensor (OV2640 on the GOOUUU ESP32-S3-CAM). Negotiates RGB565
+ *        320x240 — the detector is sensor-agnostic. An optional OV5640
+ *        template exists, but OV2640 is the target hardware.
  *
  * Buffer flow (input streaming): N pre-allocated buffers are enqueued before
  * stream start; on each capture the previous buffer is re-enqueued and a full

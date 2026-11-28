@@ -33,7 +33,7 @@ description: Flash a person-guard image to the GOOUUU ESP32-S3-CAM over the CH34
 |---|---|
 | No console at all | wrong port (`/dev/ttyUSB0` vs `/dev/ttyACM0`), wrong baud, or board overlay missing UART0 chosen node |
 | Permission denied on `/dev/ttyUSB0` | add the user to `dialout` and re-login |
-| `[PG][CAM] dequeue timeout` | camera sensor/enable mismatch; GOOUUU DVP pin map matches `esp32s3_eye`, but OV5640 setup is still unverified |
+| `[PG][CAM] dequeue timeout` | OV2640 capture still needs hardware verification; check I2C address `0x30`, camera flex and DVP pin map |
 | Image does not fit / flash geometry warning | board overlay missing or 16 MB flash-size config missing |
 | `[PG][DET] Invoke failed` | model uses an op absent from the resolver or TFLite_Detection_PostProcess — docs/model-pipeline.md |
 | Motion lines never appear | AM312 OUT must be GPIO47, VCC 3.3 V, common GND — docs/wiring.md |

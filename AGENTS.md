@@ -6,7 +6,7 @@ context lives in `memory/` and `docs/`.
 ## Mission
 
 GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8, 16 MB flash / 8 MB PSRAM) + Zephyr RTOS:
-the AM312 PIR on GPIO47 triggers the OV5640 camera, a neural detector classifies
+the AM312 PIR on GPIO47 triggers the OV2640 camera, a neural detector classifies
 the frame (person + bicycle/car/cat/dog/bottle), and the KY-012 buzzer on GPIO21
 beeps 4 s when a person is detected. Phase 1 = detection is visible on the CH340
 UART0 console (`/dev/ttyUSB0`) only. Two firmware variants from one app:

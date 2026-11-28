@@ -1,7 +1,7 @@
 /**
  * @file camera.h
  * @brief Camera abstraction: one API, two implementations chosen by Kconfig.
- *        camera.c      - Zephyr video API over the ESP32 DVP + OV5640
+ *        camera.c      - Zephyr video API over the ESP32 DVP + OV2640
  *        camera_mock.c - deterministic synthetic frames (no hardware)
  */
 #ifndef PG_CAMERA_H

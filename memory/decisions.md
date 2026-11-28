@@ -131,3 +131,10 @@ size/partitioning and routes the console to UART0 GPIO43/44 (CH340,
 GPIO47; buzzer is a KY-012 active-buzzer module with signal on GPIO21. This
 supersedes D-01 (HC-SR501) and the raw-NPN wiring in D-10. The 60 s boot
 suppression remains as a conservative universal PIR warm-up.
+
+## D-19 (2026-11-28) — exact camera is OV2640, not OV5640
+The GOOUUU ESP32-S3-CAM's fitted camera is an OV2640 2 MP at 7-bit SCCB
+address `0x30` on `i2c1`. Target images keep the base devicetree OV2640 node
+and `CONFIG_VIDEO_OV2640=y`. This supersedes D-02. The OV5640 overlay remains
+available only as an optional, unsupported sensor-upgrade starting point and is
+not applied by any project build.

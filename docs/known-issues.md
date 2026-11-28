@@ -4,9 +4,9 @@
 Current Zephyr uses `CONFIG_VIDEO_ESP32`, `CONFIG_VIDEO_BUFFER_POOL_NUM_MAX`
 and `CONFIG_VIDEO_BUFFER_POOL_HEAP_SIZE`; the older
 `VIDEO_ESPRESSIF_DVP`/`VIDEO_BUFFER_POOL_NUM_VBUFS`/`SZ_MAX` names are gone.
-The target fragments now use the current names. The stock board also supplies
-an OV2640, so the default build enables `CONFIG_VIDEO_OV2640`; OV5640 requires
-the sensor overlay before enabling its driver.
+The target fragments now use the current names. The GOOUUU target uses an
+OV2640, so both images enable `CONFIG_VIDEO_OV2640`. OV5640 is not target
+hardware and would require the optional sensor overlay plus driver switch.
 
 ## K2 — ESP32-S3 DVP capture bug (upstream, fixed)
 Zephyr issue #101995: OV2640 driver initialized but `video_dequeue()` timed out
@@ -39,17 +39,17 @@ mock detections. Real execution is limited to the standalone host harness this
 phase (`make execu-host`). See docs/executorch.md for the phase-3 plan. Don't
 remove the stub logs — they are the honesty contract.
 
-## K7 — OV5640 SCCB address variance
-Most OV5640 modules answer at 7-bit `0x3c`; some boards (ID/SID pin strapping)
-expose `0x36`/`0x3d`. If sensor init fails, scan the i2c bus and adjust
-`reg = <...>` in the overlay.
+## K7 — OV2640 SCCB address
+The GOOUUU OV2640 is at 7-bit address `0x30` on `i2c1`, matching the base
+devicetree. If a replacement module does not probe, scan `i2c1` and compare
+against the optional sensor template; do not assume an OV5640 address.
 
-## K8 — Camera pin map and sensor are not yet hardware-verified
-The GOOUUU carrier's OV DVP/SCCB pin map matches
-`$ZEPHYR_BASE/boards/espressif/esp32s3_eye/esp32s3_eye.dts` (GPIO4–18), but the
-fitted sensor and its enable/SCCB address still need bring-up. Apply the OV5640
-template if required. The firmware's error lines (`no zephyr,camera chosen node`,
-`dequeue timeout`) identify which side failed.
+## K8 — OV2640 capture is not yet hardware-verified
+The GOOUUU OV2640 DVP/SCCB pin map matches
+`$ZEPHYR_BASE/boards/espressif/esp32s3_eye/esp32s3_eye.dts` (GPIO4–18) and uses
+the base OV2640 node at `i2c1` address `0x30`. Capture still needs physical
+bring-up. The firmware's error lines (`no zephyr,camera chosen node`, `dequeue
+timeout`) identify which side failed.
 
 ## K9 — Xubuntu 26.04 package drift
 `env/setup_env.sh` pins behavior by *checking for tools* rather than assuming

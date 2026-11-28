@@ -12,9 +12,11 @@
    decision entry.
 5. PIR is the **AM312 Mini PIR**, OUT on **GPIO47**. Buzzer is the **KY-012
    active buzzer module**, signal on **GPIO21**. Do not reassign these pins.
-6. Console/flashing uses UART0 through the CH340 bridge on **`/dev/ttyUSB0`**
+6. Camera is the **OV2640 2 MP** at 7-bit SCCB address `0x30` on `i2c1`.
+   OV5640 is not target hardware; its overlay is optional/unsupported.
+7. Console/flashing uses UART0 through the CH340 bridge on **`/dev/ttyUSB0`**
    at 115200 8N1 by default; keep the port overrideable.
-7. Host machine is **Xubuntu 26.04 LTS**; scripts may assume apt + systemd,
+8. Host machine is **Xubuntu 26.04 LTS**; scripts may assume apt + systemd,
    but must stay idempotent.
 
 ## Platform constraints

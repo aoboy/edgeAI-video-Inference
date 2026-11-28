@@ -40,10 +40,10 @@ Do not substitute a bare buzzer without adding an NPN transistor and base
 resistor. GPIO21 is SPI3 MOSI/SCLK on the borrowed `esp32s3_eye` board, but SPI
 and display support are disabled in this application.
 
-## 3. Camera — OV5640/DVP
+## 3. Camera — OV2640/DVP
 
-The GOOUUU camera connector uses the same DVP/SCCB mapping as Zephyr's
-`esp32s3_eye` reference board:
+The fitted camera is the **OV2640 2 MP** sensor. The GOOUUU camera connector
+uses the same DVP/SCCB mapping as Zephyr's `esp32s3_eye` reference board:
 
 | Signal | GPIO | Signal | GPIO |
 |---|---|---|---|
@@ -55,17 +55,19 @@ The GOOUUU camera connector uses the same DVP/SCCB mapping as Zephyr's
 | Y5 | 10 | Y4 | 8 |
 | Y3 | 9 | Y2 | 11 |
 
-Power/enable pins are controlled by the camera carrier circuitry. The stock
-`esp32s3_eye` devicetree enables an OV2640 reference sensor. If the fitted module
-is the OV5640 described for this project:
-
-1. Apply `app/overlays/ov5640_template.overlay` in addition to the GOOUUU board
-   and wiring overlays.
-2. Verify the SCCB address (`0x3c` typical, `0x36`/`0x3d` possible).
-3. Enable `CONFIG_VIDEO_OV5640=y` and disable `CONFIG_VIDEO_OV2640`.
-4. Confirm the LED/power enable polarity against the actual camera flex.
+The base devicetree places the OV2640 at 7-bit SCCB address `0x30` on `i2c1`
+and enables `CONFIG_VIDEO_OV2640=y`. The target fragments keep that driver and
+do not apply a sensor overlay. Power/enable pins are controlled by the camera
+carrier circuitry.
 
 The DVP data/clock pins do not overlap GPIO21 or GPIO47.
+
+### Optional OV5640 upgrade (not target hardware)
+
+`app/overlays/ov5640_template.overlay` remains as an unsupported starting point
+for an OV5640 swap. It requires the sensor overlay, verification of its SCCB
+address (`0x3c` typical) and enable pins, plus switching the driver from
+`CONFIG_VIDEO_OV2640` to `CONFIG_VIDEO_OV5640`.
 
 ## 4. Serial, flashing and console
 
