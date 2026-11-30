@@ -47,12 +47,14 @@ module does not probe, scan the bus and update the overlay; do not assume OV5640
 
 ## K8 — OV2640 detected/configured but no DVP frame completion
 On the connected GOOUUU board, the OV2640 responds at `i2c1`/`0x3c`, accepts
-the RGB565 320x240 format, and DMA starts. `video_dequeue()` still times out
-(`-11`) with no frame completion. UART0, PSRAM, I2C, enqueue type and
-descriptor sizing are all validated. Remaining suspects are the physical
-camera data path/timing or an upstream ESP32 DVP/OV2640 issue. Use
-`make bringup` + `make monitor` for diagnostics. Do not claim camera capture
-until a frame is observed.
+RGB565 captures, and DMA starts. `video_dequeue()` still times out (`-11`)
+with no frame completion. UART0, PSRAM, I2C, enqueue type and descriptor sizing
+are validated. Tested without success: 320x240 and 160x120, 10 MHz and 20 MHz
+XCLK, explicit 8-bit endpoint polarity, 3 capture buffers, and 192 DMA
+descriptors. The installed DVP/clock driver matches upstream main. Remaining
+suspects are the physical camera data path/cable or a sensor module fault. Use
+`make bringup` + `make monitor`; do not claim camera capture until a frame is
+observed.
 
 ## K9 — Xubuntu 26.04 package drift
 `env/setup_env.sh` pins behavior by *checking for tools* rather than assuming

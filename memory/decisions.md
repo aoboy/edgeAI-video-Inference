@@ -148,4 +148,8 @@ and starts DMA. Zephyr requires `buf->type = VIDEO_BUF_TYPE_INPUT` before
 enqueue, and 320x240 RGB565 needs 192 GDMA descriptors. The diagnostic
 `make bringup` image (real camera + simulated PIR + mock detector + I2C shell)
 supports repeatable validation. DVP frames still do not complete and dequeue
-times out; this is tracked as K8/G4 and is not claimed working.
+times out; this is tracked as K8/G4 and is not claimed working. Capture also
+fails at 160x120, at both 10 and 20 MHz XCLK, and with explicit DVP endpoint
+polarity, so frame size/timing and the installed upstream driver are not the
+remaining explanation. Next diagnostic step is physical: reseat/replace the
+camera FPC/module or inspect PCLK/D0-D7 with a logic analyzer.

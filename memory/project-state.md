@@ -28,7 +28,8 @@
 - 2026-11-30: live GOOUUU bring-up on `/dev/ttyUSB0`: UART0 CH340 works, flash
   verifies, OV2640 is detected/configured at `i2c1`/`0x3c`, PSRAM is 8 MB.
   Fixed buffer input type and DMA descriptor sizing. DVP capture still times
-  out with no frame completion (K8); camera data path remains unresolved.
+  out with no frame completion (K8), including 160x120, 10/20 MHz XCLK and
+  explicit endpoint timing; camera data path/cable remains unresolved.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (AM312, 3-pin) → camera (OV2640/DVP via Zephyr video API, or mock) →

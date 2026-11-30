@@ -80,6 +80,24 @@ config PG_CAMERA_HW
 	  instead of camera_mock.c. Set by cfg/tflite.conf and
 	  cfg/executorch.conf for target builds; host demos keep it off.
 
+config PG_CAMERA_WIDTH
+	int "Hardware camera capture width"
+	default 320
+	range 160 1600
+	depends on PG_CAMERA_HW
+	help
+	  Width negotiated with the DVP sensor. 320x240 RGB565 matches the
+	  detector pipeline; lower values can be used for bring-up diagnostics.
+
+config PG_CAMERA_HEIGHT
+	int "Hardware camera capture height"
+	default 240
+	range 120 1200
+	depends on PG_CAMERA_HW
+	help
+	  Height negotiated with the DVP sensor. Keep the aspect ratio sane
+	  when overriding the default 320x240.
+
 config PG_PIR_SIM
 	bool "Simulate PIR motion pulses"
 	default y if PG_BACKEND_MOCK && PG_CAMERA_MOCK
