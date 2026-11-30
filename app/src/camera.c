@@ -73,6 +73,9 @@ int pg_camera_init(void)
 			LOG_ERR("[PG][CAM] buffer alloc failed (i=%d)", i);
 			return -ENOMEM;
 		}
+		/* video_buffer_alloc() leaves type at 0; video_enqueue() rejects
+		 * that on current Zephyr. Declare these as capture buffers. */
+		buf->type = VIDEO_BUF_TYPE_INPUT;
 		rc = video_enqueue(g_cam, buf);
 		if (rc != 0) {
 			LOG_ERR("[PG][CAM] enqueue failed (i=%d): %d", i, rc);

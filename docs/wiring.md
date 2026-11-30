@@ -55,10 +55,10 @@ uses the same DVP/SCCB mapping as Zephyr's `esp32s3_eye` reference board:
 | Y5 | 10 | Y4 | 8 |
 | Y3 | 9 | Y2 | 11 |
 
-The base devicetree places the OV2640 at 7-bit SCCB address `0x30` on `i2c1`
-and enables `CONFIG_VIDEO_OV2640=y`. The target fragments keep that driver and
-do not apply a sensor overlay. Power/enable pins are controlled by the camera
-carrier circuitry.
+The fitted module answers at 7-bit SCCB address **`0x3c`** on `i2c1`, verified
+with `i2c scan i2c1`; the board overlay overrides the base devicetree's `0x30`
+address. Both target fragments enable `CONFIG_VIDEO_OV2640=y`. Power/enable
+pins are controlled by the camera carrier circuitry.
 
 The DVP data/clock pins do not overlap GPIO21 or GPIO47.
 

@@ -22,9 +22,13 @@
   AM312 OUT on GPIO47, KY-012 signal on GPIO21, CH340 UART0 console on
   `/dev/ttyUSB0`, 16 MB flash layout and 8 MB PSRAM. A dedicated board overlay
   adapts the pin-compatible esp32s3_eye base.
-- 2026-11-28: camera corrected to the fitted OV2640 2 MP (`i2c1` address 0x30);
-  it uses the base devicetree and `CONFIG_VIDEO_OV2640`. OV5640 is optional,
-  non-target upgrade documentation only.
+- 2026-11-28: camera corrected to the fitted OV2640 2 MP. Live bring-up on
+  2026-11-30 found it at `i2c1` address `0x3c`; the target uses
+  `CONFIG_VIDEO_OV2640`. OV5640 is optional, non-target documentation only.
+- 2026-11-30: live GOOUUU bring-up on `/dev/ttyUSB0`: UART0 CH340 works, flash
+  verifies, OV2640 is detected/configured at `i2c1`/`0x3c`, PSRAM is 8 MB.
+  Fixed buffer input type and DMA descriptor sizing. DVP capture still times
+  out with no frame completion (K8); camera data path remains unresolved.
 
 - **Phase 1 — console detection: COMPLETE in code.** Full pipeline:
   PIR (AM312, 3-pin) → camera (OV2640/DVP via Zephyr video API, or mock) →
@@ -54,9 +58,9 @@
   shared x86-64 libraries cannot link into native_sim. Phase 3 item.
 - G3: resolved 2026-11-27 — exact GOOUUU pins wired: AM312 GPIO47, KY-012
   GPIO21; board overlay selects UART0 `/dev/ttyUSB0` and 16 MB flash.
-- G4: target camera is now confirmed as OV2640 and uses the base devicetree at
-  `i2c1`/`0x30`; physical capture is still pending hardware bring-up. The
-  OV5640 template is optional/non-target and unverified.
+- G4: OV2640 is detected/configured at `i2c1`/`0x3c`, but DVP frame capture
+  still times out on the connected board (known-issues K8). UART, PSRAM, I2C,
+  buffer enqueue and DMA setup are validated. The OV5640 template is optional.
 - G5: resolved 2026-11-27 — target fragments use the installed Zephyr video
   symbols and CPU-cluster board target; both images link.
 

@@ -24,8 +24,13 @@
 &pinctrl {
 	uart0_default: uart0_default {
 		group1 {
-			pinmux = <UART0_TX_GPIO43>,
-				 <UART0_RX_GPIO44>;
+			pinmux = <UART0_TX_GPIO43>;
+			output-high;
+		};
+
+		group2 {
+			pinmux = <UART0_RX_GPIO44>;
+			bias-pull-up;
 		};
 	};
 };
@@ -44,6 +49,25 @@
 
 &psram0 {
 	size = <DT_SIZE_M(8)>;
+};
+
+/* The GOOUUU OV2640 responds at 7-bit SCCB address 0x3c (observed by scan),
+ * unlike the 0x30 address in the esp32s3_eye reference devicetree. */
+&ov2640 {
+	reg = <0x3c>;
+};
+
+/* Match the validated ESP32-S3 OV2640 DVP endpoint settings. The base eye
+ * devicetree only declares the remote endpoint. */
+&lcd_cam_dvp {
+	cam-clk = <10000000>;
+};
+
+&dvp_ep_in {
+	bus-width = <8>;
+	hsync-active = <0>;
+	vsync-active = <0>;
+	pclk-sample = <1>;
 };
 
 /* Replace the base 4 MB table with the official 16 MB N16R8 layout. */

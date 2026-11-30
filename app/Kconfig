@@ -81,12 +81,13 @@ config PG_CAMERA_HW
 	  cfg/executorch.conf for target builds; host demos keep it off.
 
 config PG_PIR_SIM
-	bool "Simulate PIR motion pulses (host demo only)"
-	depends on PG_CAMERA_MOCK
-	default y if PG_BACKEND_MOCK
+	bool "Simulate PIR motion pulses"
+	default y if PG_BACKEND_MOCK && PG_CAMERA_MOCK
 	help
-	  Fires a motion event every PG_PIR_SIM_PERIOD_MS so the whole console
-	  pipeline is observable on native_sim with zero hardware.
+	  Fires a motion event every PG_PIR_SIM_PERIOD_MS so the pipeline is
+	  observable on native_sim with zero hardware. The camera bring-up image
+	  also uses this to trigger real OV2640 captures without waiting for PIR
+	  motion. Do not enable it in production target images.
 
 config PG_PIR_SIM_PERIOD_MS
 	int "Simulated motion period (ms)"

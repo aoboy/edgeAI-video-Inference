@@ -48,6 +48,7 @@ MONITOR_BAUD ?= 115200
 TFLITE_CONF   := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/tflite.conf)
 EXECU_CONF    := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/executorch.conf)
 MOCK_CONF     := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/mock.conf)
+BRINGUP_CONF  := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/bringup.conf)
 HOST_MOCK_CONF:= -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/host_mock.conf)
 
 WEST   ?= west
@@ -59,9 +60,9 @@ EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 DEMO_TIMEOUT ?= 20
 
 # ---------------------------------------------------------------- targets ----
-.PHONY: help setup deps env-check models blob tflite executorch mock demo all \
-        flash-tflite flash-execu flash-mock monitor clean pristine \
-        test-host export-pte export-pte-smoke execu-host
+.PHONY: help setup deps env-check models blob tflite executorch mock bringup \
+        demo all flash-tflite flash-execu flash-mock flash-bringup monitor \
+        clean pristine test-host export-pte export-pte-smoke execu-host
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
@@ -74,11 +75,14 @@ help:
 	@echo "  make tflite         build TFLite-Micro firmware   -> build/tflite"
 	@echo "  make executorch     build ExecuTorch firmware     -> build/executorch"
 	@echo "  make mock           build mock-detector firmware  -> build/mock"
+	@echo "  make bringup        real OV2640 + simulated motion diagnostic image"
 	@echo "  make all            all three firmware images"
 	@echo "  make demo           console pipeline on PC for DEMO_TIMEOUT s (default $(DEMO_TIMEOUT))"
 	@echo
 	@echo "  make flash-tflite   flash build/tflite via $(FLASH_PORT)"
 	@echo "  make flash-execu    flash build/executorch via $(FLASH_PORT)"
+	@echo "  make flash-mock     flash build/mock via $(FLASH_PORT)"
+	@echo "  make flash-bringup  flash camera diagnostic via $(FLASH_PORT)"
 	@echo "  make monitor        $(MONITOR_BAUD) console on $(MONITOR_PORT)"
 	@echo
 	@echo "  make test-host      build+run tests/host (pure core on your PC)"
@@ -127,6 +131,9 @@ executorch:
 mock:
 	$(call BUILD_CMD,$(BUILD_ROOT)/mock,$(MOCK_CONF) $(HW_OVERLAY))
 
+bringup:
+	$(call BUILD_CMD,$(BUILD_ROOT)/bringup,$(BRINGUP_CONF) $(HW_OVERLAY))
+
 all: tflite executorch mock
 
 # Console demo without hardware: mock detector + synthetic frames + simulated
@@ -160,6 +167,9 @@ flash-execu:
 
 flash-mock:
 	$(WEST) flash -d $(BUILD_ROOT)/mock --esp-device $(FLASH_PORT)
+
+flash-bringup:
+	$(WEST) flash -d $(BUILD_ROOT)/bringup --esp-device $(FLASH_PORT)
 
 # The GOOUUU console is UART0 behind the CH340 bridge on /dev/ttyUSB0.
 monitor:

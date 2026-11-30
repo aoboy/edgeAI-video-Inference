@@ -137,4 +137,15 @@ The GOOUUU ESP32-S3-CAM's fitted camera is an OV2640 2 MP at 7-bit SCCB
 address `0x30` on `i2c1`. Target images keep the base devicetree OV2640 node
 and `CONFIG_VIDEO_OV2640=y`. This supersedes D-02. The OV5640 overlay remains
 available only as an optional, unsupported sensor-upgrade starting point and is
-not applied by any project build.
+not applied by any project build. Correction: live bring-up (D-20) found this
+carrier's OV2640 at address `0x3c`, not `0x30`.
+
+## D-20 (2026-11-30) — live GOOUUU bring-up findings
+On the connected board, UART0/CH340 `/dev/ttyUSB0` flashes and logs correctly.
+The image needs explicit TX `output-high` pinctrl. OV2640 SCCB responds at
+address `0x3c` (base devicetree says `0x30`), detects, accepts RGB565 320x240,
+and starts DMA. Zephyr requires `buf->type = VIDEO_BUF_TYPE_INPUT` before
+enqueue, and 320x240 RGB565 needs 192 GDMA descriptors. The diagnostic
+`make bringup` image (real camera + simulated PIR + mock detector + I2C shell)
+supports repeatable validation. DVP frames still do not complete and dequeue
+times out; this is tracked as K8/G4 and is not claimed working.

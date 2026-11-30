@@ -23,6 +23,7 @@ harness, portable+mock on target).
 | Build ExecuTorch image | `make executorch` (target stub) |
 | Verify source ExecuTorch runtime | `make execu-host` (real 1.5.1 C++ harness) |
 | Build mock image | `make mock` |
+| Camera/hardware bring-up image | `make bringup`, `make flash-bringup` |
 | Run console demo, no hardware | `make demo` (native_sim, `DEMO_TIMEOUT=20`, Ctrl-C stops) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
 | Flash / monitor | `make flash-tflite`, `make monitor` (`/dev/ttyUSB0`) |

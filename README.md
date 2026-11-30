@@ -80,10 +80,14 @@ make models
 make demo
 DEMO_TIMEOUT=45 make demo   # any positive seconds, fractions allowed
 
-# 3b. Verify real ExecuTorch 1.5.1 runtime + four-output model contract:
+# 3b. Hardware diagnostic: real OV2640 + simulated motion + I2C shell
+make bringup
+make flash-bringup
+
+# 3c. Verify real ExecuTorch 1.5.1 runtime + four-output model contract:
 make execu-host
 
-# 3c. Firmware images
+# 3d. Firmware images
 make tflite          # -> build/tflite/zephyr/zephyr.elf  (TFLite Micro backend)
 make executorch      # -> build/executorch/zephyr/zephyr.elf (ExecuTorch backend)
 make all             # both, plus the mock image used by CI

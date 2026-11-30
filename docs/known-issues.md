@@ -39,17 +39,20 @@ mock detections. Real execution is limited to the standalone host harness this
 phase (`make execu-host`). See docs/executorch.md for the phase-3 plan. Don't
 remove the stub logs — they are the honesty contract.
 
-## K7 — OV2640 SCCB address
-The GOOUUU OV2640 is at 7-bit address `0x30` on `i2c1`, matching the base
-devicetree. If a replacement module does not probe, scan `i2c1` and compare
-against the optional sensor template; do not assume an OV5640 address.
+## K7 — OV2640 SCCB address is 0x3c on this carrier
+An `i2c scan i2c1` on the connected GOOUUU board found one device at 7-bit
+address **`0x3c`**, not the `0x30` used by the stock `esp32s3_eye` tree. The
+board overlay overrides the OV2640 `reg` property accordingly. If a replacement
+module does not probe, scan the bus and update the overlay; do not assume OV5640.
 
-## K8 — OV2640 capture is not yet hardware-verified
-The GOOUUU OV2640 DVP/SCCB pin map matches
-`$ZEPHYR_BASE/boards/espressif/esp32s3_eye/esp32s3_eye.dts` (GPIO4–18) and uses
-the base OV2640 node at `i2c1` address `0x30`. Capture still needs physical
-bring-up. The firmware's error lines (`no zephyr,camera chosen node`, `dequeue
-timeout`) identify which side failed.
+## K8 — OV2640 detected/configured but no DVP frame completion
+On the connected GOOUUU board, the OV2640 responds at `i2c1`/`0x3c`, accepts
+the RGB565 320x240 format, and DMA starts. `video_dequeue()` still times out
+(`-11`) with no frame completion. UART0, PSRAM, I2C, enqueue type and
+descriptor sizing are all validated. Remaining suspects are the physical
+camera data path/timing or an upstream ESP32 DVP/OV2640 issue. Use
+`make bringup` + `make monitor` for diagnostics. Do not claim camera capture
+until a frame is observed.
 
 ## K9 — Xubuntu 26.04 package drift
 `env/setup_env.sh` pins behavior by *checking for tools* rather than assuming
@@ -78,3 +81,16 @@ the large model image cannot fit. Do not remove the board overlay.
 The GOOUUU has two USB-C ports. Phase-1 console/flashing uses UART0 GPIO43/44
 behind the CH340 bridge (`/dev/ttyUSB0`), not native USB Serial/JTAG
 (`/dev/ttyACM0`). Use `FLASH_PORT` / `MONITOR_PORT` to override the device.
+The UART0 TX pinctrl group must set `output-high`; without it the console is
+silent on this board.
+
+## K14 — Camera buffers need an explicit input type
+`video_buffer_alloc()` leaves `struct video_buffer.type` at zero. Current
+Zephyr rejects `video_enqueue()` with `-EINVAL` unless the application sets
+`buf->type = VIDEO_BUF_TYPE_INPUT`. `camera.c` now does this.
+
+## K15 — RGB565 camera frames need more GDMA descriptors
+At 320x240 RGB565, a 153,600-byte frame becomes 76 descriptors after the DMA
+driver splits 4095-byte video blocks into 4-byte-aligned transfers. The 64
+descriptor default fails at stream start; target and bring-up configs set
+`CONFIG_DMA_ESP32_MAX_DESCRIPTOR_NUM=192`.

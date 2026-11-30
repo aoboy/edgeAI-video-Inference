@@ -27,13 +27,21 @@ description: Flash a person-guard image to the GOOUUU ESP32-S3-CAM over the CH34
    - After warm-up, motion should produce frame → detections → (person) buzzer.
 5. Exit picocom with `Ctrl-A Ctrl-X` (minicom equivalent: `Ctrl-A X`).
 
+## Hardware bring-up image
+
+`make bringup && make flash-bringup` builds a diagnostic image with the real
+OV2640, mock detector and simulated motion. It exposes the I2C shell
+(`i2c scan i2c1`) and verbose video/DMA logs. Expected boot prefix:
+`uart:~$`, PSRAM 8 MB, OV2640 detected. Current board state: capture still
+times out (known-issues K8), although UART/I2C/buffer/DMA setup succeeds.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
 | No console at all | wrong port (`/dev/ttyUSB0` vs `/dev/ttyACM0`), wrong baud, or board overlay missing UART0 chosen node |
 | Permission denied on `/dev/ttyUSB0` | add the user to `dialout` and re-login |
-| `[PG][CAM] dequeue timeout` | OV2640 capture still needs hardware verification; check I2C address `0x30`, camera flex and DVP pin map |
+| `[PG][CAM] dequeue timeout` | OV2640 capture still needs hardware verification; I2C is confirmed at `0x3c`; check camera flex/data path and upstream DVP issue (K8) |
 | Image does not fit / flash geometry warning | board overlay missing or 16 MB flash-size config missing |
 | `[PG][DET] Invoke failed` | model uses an op absent from the resolver or TFLite_Detection_PostProcess — docs/model-pipeline.md |
 | Motion lines never appear | AM312 OUT must be GPIO47, VCC 3.3 V, common GND — docs/wiring.md |
