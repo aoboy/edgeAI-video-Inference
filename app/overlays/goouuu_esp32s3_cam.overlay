@@ -52,9 +52,24 @@
 };
 
 /* The GOOUUU OV2640 responds at 7-bit SCCB address 0x3c (observed by scan),
- * unlike the 0x30 address in the esp32s3_eye reference devicetree. */
-&ov2640 {
-	reg = <0x3c>;
+ * unlike the 0x30 address in the esp32s3_eye reference devicetree. Recreate
+ * the node so the unit address matches reg (silences dtc's i2c_bus_reg
+ * warning); the endpoint and source phandles keep their labels. */
+/delete-node/ &ov2640;
+
+&i2c1 {
+	ov2640: ov2640@3c {
+		compatible = "ovti,ov2640";
+		reg = <0x3c>;
+		clock-rate-control = <0x80>;
+		status = "okay";
+
+		port {
+			ov2640_ep_out: endpoint {
+				remote-endpoint = <&dvp_ep_in>;
+			};
+		};
+	};
 };
 
 /* Match the validated ESP32-S3 OV2640 DVP endpoint settings. The base eye
@@ -91,40 +106,13 @@
 			label = "sys";
 		};
 
+		/* Phase 1 is a single image (no MCUboot/OTA): give slot0 the
+		 * space the 7 MB int8 SSD model needs. The stock N16R8 table
+		 * caps image-0 at 5952 KiB, which cannot hold model + app. */
 		slot0_partition: partition@20000 {
 			compatible = "zephyr,mapped-partition";
-			reg = <0x20000 DT_SIZE_K(5952)>;
+			reg = <0x20000 DT_SIZE_K(15744)>;
 			label = "image-0";
-		};
-
-		slot1_partition: partition@5f0000 {
-			compatible = "zephyr,mapped-partition";
-			reg = <0x5f0000 DT_SIZE_K(5952)>;
-			label = "image-1";
-		};
-
-		slot0_appcpu_partition: partition@bc0000 {
-			compatible = "zephyr,mapped-partition";
-			reg = <0xbc0000 DT_SIZE_K(1984)>;
-			label = "image-0-appcpu";
-		};
-
-		slot1_appcpu_partition: partition@db0000 {
-			compatible = "zephyr,mapped-partition";
-			reg = <0xdb0000 DT_SIZE_K(1984)>;
-			label = "image-1-appcpu";
-		};
-
-		slot0_lpcore_partition: partition@fa0000 {
-			compatible = "zephyr,mapped-partition";
-			reg = <0xfa0000 DT_SIZE_K(32)>;
-			label = "image-0-lpcore";
-		};
-
-		slot1_lpcore_partition: partition@fa8000 {
-			compatible = "zephyr,mapped-partition";
-			reg = <0xfa8000 DT_SIZE_K(32)>;
-			label = "image-1-lpcore";
 		};
 
 		storage_partition: partition@fb0000 {
