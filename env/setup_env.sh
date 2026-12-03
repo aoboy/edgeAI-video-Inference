@@ -77,6 +77,17 @@ else
   "$PYTHON" -m pip install -r "$WORKSPACE/zephyr/scripts/requirements.txt"
 fi
 
+# ---- 3b. ESP-NN module -----------------------------------------------------------
+# The TFLM image needs the ESP32-S3 int8 SIMD kernels. Zephyr's tflite-micro
+# module does not depend on esp-nn, so the Makefile passes it as an extra
+# Zephyr module (ESP_NN_DIR / ZEPHYR_EXTRA_MODULES). Fetch it at the pinned
+# revision; `make tflite` fails early with a pointer to this script if missing.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "${SCRIPT_DIR}/fetch_esp_nn.sh" ]; then
+  say "fetching ESP-NN module"
+  WORKSPACE="${WORKSPACE}" bash "${SCRIPT_DIR}/fetch_esp_nn.sh"
+fi
+
 # ---- 4. toolchains ---------------------------------------------------------------
 if "$WEST" sdk list 2>/dev/null | grep -q 'xtensa-espressif_esp32s3'; then
   say "ESP32-S3 toolchain already present in the installed Zephyr SDK"

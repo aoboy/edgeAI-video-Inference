@@ -27,6 +27,12 @@ WORKSPACE   ?= $(HOME)/zephyrproject
 ZEPHYR_BASE ?= $(WORKSPACE)/zephyr
 export ZEPHYR_BASE
 
+# ESP-NN int8 SIMD kernels. Zephyr's tflite-micro module does not depend on
+# esp-nn, so the module is passed as ZEPHYR_EXTRA_MODULES from the workspace
+# (fetched by `make setup` / env/fetch_esp_nn.sh at a pinned revision).
+ESP_NN_DIR ?= $(WORKSPACE)/modules/lib/esp-nn
+ESP_NN_MODULE := $(if $(wildcard $(ESP_NN_DIR)/zephyr/module.yml),-DZEPHYR_EXTRA_MODULES=$(ESP_NN_DIR),)
+
 # Board: the GOOUUU carrier's camera pin map is compatible with Zephyr's
 # esp32s3_eye reference; the GOOUUU overlay fixes flash geometry and UART0.
 # See docs/wiring.md.
@@ -46,6 +52,9 @@ MONITOR_BAUD ?= 115200
 # are folded into tflite.conf/executorch.conf because west forwards cmake
 # args positionally: passing EXTRA_CONF_FILE twice would silently drop one.
 TFLITE_CONF   := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/tflite.conf)
+# Diagnostic variant: same real TFLM backend, synthetic camera + PIR so the
+# embedded model can be exercised while the OV2640 DVP path is blocked.
+TFLITE_SIMCAM_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/tflite.conf);$(abspath $(CFG_DIR)/tflite_simcam.conf)"
 EXECU_CONF    := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/executorch.conf)
 MOCK_CONF     := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/mock.conf)
 BRINGUP_CONF  := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/bringup.conf)
@@ -60,9 +69,10 @@ EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 DEMO_TIMEOUT ?= 20
 
 # ---------------------------------------------------------------- targets ----
-.PHONY: help setup deps env-check models blob tflite executorch mock bringup \
-        demo all flash-tflite flash-execu flash-mock flash-bringup monitor \
-        clean pristine test-host export-pte export-pte-smoke execu-host
+.PHONY: help setup deps env-check models blob tflite tflite-simcam executorch \
+        mock bringup demo all flash-tflite flash-tflite-simcam flash-execu \
+        flash-mock flash-bringup monitor clean pristine test-host export-pte \
+        export-pte-smoke execu-host check-esp-nn
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
@@ -73,6 +83,7 @@ help:
 	@echo "  make blob           embed current model blobs as C arrays (tools/blobify.py)"
 	@echo
 	@echo "  make tflite         build TFLite-Micro firmware   -> build/tflite"
+	@echo "  make tflite-simcam  TFLM + synthetic camera/PIR   -> build/tflite-simcam"
 	@echo "  make executorch     build ExecuTorch firmware     -> build/executorch"
 	@echo "  make mock           build mock-detector firmware  -> build/mock"
 	@echo "  make bringup        real OV2640 + simulated motion diagnostic image"
@@ -80,6 +91,7 @@ help:
 	@echo "  make demo           console pipeline on PC for DEMO_TIMEOUT s (default $(DEMO_TIMEOUT))"
 	@echo
 	@echo "  make flash-tflite   flash build/tflite via $(FLASH_PORT)"
+	@echo "  make flash-tflite-simcam  flash the TFLM synthetic-input image"
 	@echo "  make flash-execu    flash build/executorch via $(FLASH_PORT)"
 	@echo "  make flash-mock     flash build/mock via $(FLASH_PORT)"
 	@echo "  make flash-bringup  flash camera diagnostic via $(FLASH_PORT)"
@@ -116,14 +128,26 @@ models:
 blob:
 	$(PYTHON) $(PROJECT_ROOT)/tools/blobify.py --models-dir $(MODELS_DIR) --out-dir $(APP_DIR)/src/generated
 
+# The TFLM image needs ESP-NN: the reference conv kernels need >10 min for
+# this graph (1.24 GMAC); the ESP32-S3 SIMD kernels finish an inference in
+# ~5.9 s (measured, 240 MHz + 80 MHz octal PSRAM + QIO).
+check-esp-nn:
+	@test -f $(ESP_NN_DIR)/zephyr/module.yml || { \
+	  echo "ESP-NN module not found at $(ESP_NN_DIR)."; \
+	  echo "Fetch it with: bash $(PROJECT_ROOT)/env/fetch_esp_nn.sh"; \
+	  exit 1; }
+
 # ---- builds (all CMake underneath; west is just the driver) -----------------
 # -p auto: pristine when the board/config changes.
 define BUILD_CMD
 $(WEST) build -p auto -d $(1) -b $(BOARD) $(APP_DIR) -- $(2) $(3)
 endef
 
-tflite:
-	$(call BUILD_CMD,$(BUILD_ROOT)/tflite,$(TFLITE_CONF) $(HW_OVERLAY))
+tflite: check-esp-nn
+	$(call BUILD_CMD,$(BUILD_ROOT)/tflite,$(TFLITE_CONF) $(ESP_NN_MODULE) $(HW_OVERLAY))
+
+tflite-simcam: check-esp-nn
+	$(call BUILD_CMD,$(BUILD_ROOT)/tflite-simcam,$(TFLITE_SIMCAM_CONF) $(ESP_NN_MODULE) $(HW_OVERLAY))
 
 executorch:
 	$(call BUILD_CMD,$(BUILD_ROOT)/executorch,$(EXECU_CONF) $(HW_OVERLAY))
@@ -161,6 +185,9 @@ demo:
 # ---- flash / monitor ---------------------------------------------------------
 flash-tflite:
 	$(WEST) flash -d $(BUILD_ROOT)/tflite --esp-device $(FLASH_PORT)
+
+flash-tflite-simcam:
+	$(WEST) flash -d $(BUILD_ROOT)/tflite-simcam --esp-device $(FLASH_PORT)
 
 flash-execu:
 	$(WEST) flash -d $(BUILD_ROOT)/executorch --esp-device $(FLASH_PORT)
