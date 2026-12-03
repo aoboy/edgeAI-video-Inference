@@ -153,3 +153,35 @@ fails at 160x120, at both 10 and 20 MHz XCLK, and with explicit DVP endpoint
 polarity, so frame size/timing and the installed upstream driver are not the
 remaining explanation. Next diagnostic step is physical: reseat/replace the
 camera FPC/module or inspect PCLK/D0-D7 with a logic analyzer.
+
+## D-21 (2026-12-04) — model A uses the Zenodo graph and full-integer MLIR export
+The canonical TFLM path is the TF1 SSD-MobileNetV1 frozen graph from Zenodo
+record 3361502, pruned before preprocessing/NMS and converted with modern MLIR
+full-integer quantization. The resulting 7.3 MB model has uint8 NHWC
+[1,300,300,3] input (scale 1/128, zero point 128), float boxes [1917,4] and
+background-free float scores [1,1917,90]. Host int8/float score parity was
+checked on three images. Legacy frozen-graph conversion left float weights and
+is rejected; TFLite_Detection_PostProcess remains absent.
+
+## D-22 (2026-12-04) — ESP-NN is an extra module, never a Zephyr-tree patch
+TFLM target builds use sylvioalves/zephyr-esp-nn at 34e2631 through
+ZEPHYR_EXTRA_MODULES, fetched by env/fetch_esp_nn.sh. Its TFLM replacements and
+S3 SIMD kernels are mandatory because reference convolutions exceed 10 minutes
+for this graph. The local Zephyr tflite-micro patch was reverted. QIO flash and
+80 MHz PSRAM are required for acceptable bandwidth, and the app supplies a
+48 KiB internal-SRAM preferred scratch for hot 1x1-conv buffers.
+
+## D-23 (2026-12-04) — int8 LOGISTIC is a bit-exact 256-entry LUT
+TFLM's reference int8 LOGISTIC evaluates fixed-point gemmlowp code for each of
+174447 values and took 885 ms. The application builds a table during Prepare by
+running that same reference kernel over every possible input byte; Eval is one
+indexed load per element. Scores are unchanged and invoke falls from ~6.7 s to
+5.856 s. The int8 EXP shim and extended resolver stay in the app rather than in
+upstream TFLM.
+
+## D-24 (2026-12-04) — simcam validates inference without weakening production
+`make tflite-simcam` combines the real TFLM backend with the synthetic camera
+and PIR, zero warm-up, score/timing traces and slow-op profiling. It exists to
+prove on-device model execution while OV2640 capture is blocked. Production
+`make tflite` retains the physical camera/PIR, the 60 s AM312 settling window
+and quiet logs. No real-camera detection is claimed until a DMA frame completes.

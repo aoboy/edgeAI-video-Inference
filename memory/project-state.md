@@ -1,7 +1,19 @@
 # project-state.md — what is done, what is next (agent memory)
 
-## Status snapshot (updated 2026-11-27)
+## Status snapshot (updated 2026-12-04)
 
+- 2026-12-04: real on-device model-A inference works on the GOOUUU through the
+  canonical 7.3 MB int8 SSD + TFLM + ESP-NN path. `make tflite-simcam` measures
+  65 ms preprocess, 5856 ms invoke and 76 ms decode at 240 MHz/QIO/80 MHz PSRAM;
+  synthetic-scene person score 0.035 matches host 0.031. The bit-exact int8
+  LOGISTIC LUT removed ~0.84 s. Commits `a1d4a40`..`7a300a5` cover the enlarged
+  partition, PSRAM mock frame, hardened runtime and ESP-NN build wiring.
+- 2026-12-04: `make demo` and `make test-host` remain green; `make tflite` and
+  `make executorch` build for the target. Added pinned, idempotent
+  `env/fetch_esp_nn.sh` and hooked it into fresh-machine setup.
+- 2026-12-04: live camera inference is still blocked by K8 (latest boot says
+  `OV2640 not detected`; earlier SCCB/configuration worked but DMA frames never
+  completed). The synthetic-camera image validates the model only, not capture.
 - 2026-11-27: documented and integrated the existing virtualenvwrapper stacks;
   `make env-check` verifies `zephyr_rtos`, and setup now reuses active West/SDK.
 - 2026-11-27: restored native_sim compilation and corrected shared preprocessing
@@ -52,8 +64,9 @@
 
 ## Known gaps (tracked, honest)
 
-- G1: `voc6_ssd_int8.tflite` must be produced by the conversion recipe in
-  docs/model-pipeline.md (stock Google SSD carries an op TFLM lacks).
+- G1: resolved 2026-12-04 — `models/voc6_ssd_int8.tflite` is a validated 7.3 MB
+  full-integer model (SHA-256 in docs/model-pipeline.md) and runs on target;
+  weights remain git-ignored. The stock Google SSD is reference-only.
 - G2: ExecuTorch executes for real in the standalone C++ host harness only;
   target build is a documented stub (no mainline Xtensa backend). The wheel's
   shared x86-64 libraries cannot link into native_sim. Phase 3 item.
@@ -67,13 +80,20 @@
 
 ## Benchmarks
 
-(none yet — run skills/bench after first hardware bring-up and append here)
+- 2026-12-04, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz octal PSRAM:
+  preprocess 65 ms, invoke 5856 ms, decode 76 ms. Progression: 14.3 s reference
+  kernels/40 MHz PSRAM/DIO → 9.3 s ESP-NN/80 MHz/QIO → 6.7 s internal scratch →
+  5.856 s with int8 LOGISTIC LUT. Production latency with real camera input is
+  not yet measurable (K8).
 
 ## Next actions (phase 2 candidates)
 
-1. Real-image bring-up on the GOOUUU ESP32-S3-CAM: flash mock/TFLM image via
-   `/dev/ttyUSB0`, verify UART console, AM312 GPIO47 and KY-012 GPIO21.
-2. JPEG capture → save/stream (phase 2, docs/roadmap.md).
-3. Wi-Fi snapshot push (phase 2).
-4. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
+1. Restore OV2640 capture: reseat/replace the FPC/module, then validate with
+   `make bringup`; use ESP-IDF/Arduino or a scope on XCLK/PCLK/VSYNC/HREF/D0-D7
+   if Zephyr still sees no completed frame.
+2. Reduce the 5.9 s invoke time with a smaller/faster SSD export; preserve the
+   validated layout-C/host-parity checks when changing the graph.
+3. JPEG capture → save/stream (phase 2, docs/roadmap.md).
+4. Wi-Fi snapshot push (phase 2).
+5. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
    export-pte`, and real-image eager-vs-PTE parity (phase 3).

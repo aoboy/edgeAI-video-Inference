@@ -19,18 +19,21 @@ harness, portable+mock on target).
 |---|---|
 | Bootstrap env | `make setup` (fresh machines only; reuses active west + installed SDK) |
 | Fetch model | `make models` |
-| Build TFLM image | `make tflite` |
+| Build TFLM image | `make tflite` (requires ESP-NN, fetched by `make setup`) |
+| Build TFLM diagnostic image | `make tflite-simcam` (real model, synthetic camera/PIR) |
 | Build ExecuTorch image | `make executorch` (target stub) |
 | Verify source ExecuTorch runtime | `make execu-host` (real 1.5.1 C++ harness) |
 | Build mock image | `make mock` |
 | Camera/hardware bring-up image | `make bringup`, `make flash-bringup` |
 | Run console demo, no hardware | `make demo` (native_sim, `DEMO_TIMEOUT=20`, Ctrl-C stops) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
-| Flash / monitor | `make flash-tflite`, `make monitor` (`/dev/ttyUSB0`) |
+| Flash / monitor | `make flash-tflite`, `make flash-tflite-simcam`, `make monitor` (`/dev/ttyUSB0`) |
 
 Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace
 layout (`~/zephyrproject`, manifest repo = zephyr v4.5.0, tflite-micro enabled
-via `manifest.project-filter`). On the configured workstation, activate the
+via `manifest.project-filter`). It also runs `env/fetch_esp_nn.sh`, which pins
+the ESP-NN extra module to `34e2631`; do not patch Zephyr's tflite-micro module
+for ESP-NN. On the configured workstation, activate the
 existing environment with `workon zephyr_rtos` and verify it with
 `make env-check`; do not run setup for routine builds. Use `pytorch_cu132` for
 ExecuTorch export and `tensorflow` for TFLite conversion (`deactivate` to leave
@@ -49,6 +52,8 @@ an environment). See `docs/environment.md`.
 - `app/src/` — `main.c` state machine; pure/portable logic must stay in
   `labels.c`, `stats.c`, `preprocess.c`, `detector_mock.c` (compiled unchanged
   by `tests/host/`).
+- `env/` — fresh-machine setup and pinned ESP-NN fetch; routine builds reuse
+  the existing workspace instead of rerunning these scripts.
 - `docs/` — architecture, wiring, model-pipeline, executorch, graphify,
   known-issues, roadmap. Update the relevant doc with any change that makes it
   stale.

@@ -29,39 +29,46 @@ and ExecuTorch can't run it either. `env/download_models.sh` therefore fetches
 that tarball as the **reference** (weights + labelmap), and the recipe below
 re-exports the graph **without** the custom op.
 
-## Recipe A: TFLM int8 model (recommended path)
+## Recipe A: TFLM int8 model (working path)
 
-1. Get the reference weights (make models).
-2. In a TF 2.x environment (`pip install tensorflow==2.15 tensorflow-models-official`),
-   rebuild the model with your VOC-6 head and convert **without** the
-   post-process op:
+The working model A is exported from the SSD-MobileNetV1 TF1 frozen graph
+mirrored by Zenodo record **3361502** (the original Google download returns
+403). Preprocessing and NMS are pruned, and modern MLIR full-integer
+quantization produces a real int8 graph. The legacy `from_frozen_graph` plus
+`inference_type` route is not sufficient: it left about 27 MB of float weights.
 
-```python
-import tensorflow as tf
+The resulting `models/voc6_ssd_int8.tflite` contract is:
 
-# Base: SSD-MobileNetV1 with a 300x300 input, trained/finetuned so that the
-# 6 classes keep COCO ids {0,1,2,16,17,39}. Export WITHOUT
-# TFLite_Detection_PostProcess: the converter then emits the raw
-# (boxes, scores) tensors -> firmware layout C.
-model = ...  # tf.keras SSD graph, see TF object-detection API export steps
-converter = tf.lite.TFLiteConverter.from_keras_model(model)
-converter.optimizations = [tf.lite.Optimizer.DEFAULT]
-converter.representative_dataset = representative_ds  # ~500 VOC-6 images
-converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-converter.inference_input_type = tf.int8
-converter.inference_output_type = tf.int8
-open("voc6_ssd_int8.tflite", "wb").write(converter.convert())
-```
+| Property | Value |
+|---|---|
+| Size / SHA-256 | 7,306,632 B / `d53d6f307928f73828a5a0fb22b142255be375d387f76f08c3113ce63c9d3129` |
+| Input | uint8 NHWC `[1,300,300,3]`, scale `1/128`, zero point `128` |
+| Boxes | float32 `[1917,4]` |
+| Scores | float32 `[1,1917,90]`, background column removed |
+| Person class | score column 0 |
+| Decoder | firmware layout C, threshold + top-k; no baked-in NMS |
+| Compute | 34 convolutions, approximately 1.237 GMAC |
 
-3. Put the file at `models/voc6_ssd_int8.tflite`, run `make blob && make tflite`.
-4. Sanity check on host first: `make demo` uses the mock backend; then run the
-   same frame through `tflite_convert`/Bazel TFLM CI on x86 if you need a
-   pre-flash check.
+Run `make blob && make tflite` after replacing the model. The generated blob is
+never hand-edited. Host int8/float comparisons passed on Grace Hopper
+(`0.7891/0.7776` person), `image2.jpg` (`0.8750/0.8738` person), and
+`image1.jpg` (`0.9375` dog, `0.1719/0.1663` person).
 
-Pragmatic alternative while the recipe is pending: train/convert a **FOMO or
-person+objects** model with Edge Impulse — their TFLM exports bake the
-post-processing (layout A) and run on tflite-micro unmodified. The class-id
-table in `labels.c` then maps their output ids.
+The graph needs the application resolver additions in `detector_tflite.cpp`
+(`QUANTIZE`, `DEQUANTIZE`, `TRANSPOSE`, `UNPACK`, `EXP`, `SLICE`, `PACK`), an
+int8 EXP shim, and the int8 LOGISTIC lookup-table kernel. ESP-NN supplies the
+convolution/depthwise SIMD kernels; see `env/fetch_esp_nn.sh`.
+
+### Measured on-device latency
+
+GOOUUU at 240 MHz, QIO flash and 80 MHz octal PSRAM, `make tflite-simcam`:
+**65 ms preprocess + 5856 ms invoke + 76 ms decode**. The synthetic scene's
+best person score is 0.035, matching the host reference (0.031). The LOGISTIC
+LUT alone removed about 0.84 s while preserving scores. This is a functional
+real-inference result, not real-time performance; see known-issues K16.
+
+Use `make tflite-simcam` for repeatable real-model diagnostics without camera
+input. Production `make tflite` keeps the OV2640 and the 60 s PIR warm-up.
 
 ## Recipe B: ExecuTorch .pte
 
@@ -79,17 +86,19 @@ using it.
 
 ## Smaller inputs (performance lever)
 
-Both recipes accept an input size override. 300×300 int8 ≈ 400–500 ms on the
-S3; 192×192 roughly halves it at a modest mAP cost. Change `--input-size`
-(export) / the converter `input_shape` and the firmware reads the size from
-the model — no code change needed (`detector_tflite.cpp` uses the tensor's
-dims, not a hard-coded 300).
+Both recipes accept an input size override. The current 300×300 int8 graph
+takes about 5.9 s to invoke on the S3; a smaller input reduces the spatial
+convolution work quadratically at a modest mAP cost, but the large prediction
+heads still matter. Change `--input-size` (export) / the converter
+`input_shape` and the firmware reads the size from the model — no code change
+needed (`detector_tflite.cpp` uses the tensor's dims, not a hard-coded 300).
 
 ## Verification checklist before flashing
 
 - [ ] `sha256sum` recorded (download_models.sh and blobify both print it)
 - [ ] Model magic bytes: `TFL3` for .tflite
-- [ ] TFLM input: int8 NHWC 1×300×300×3 (or chosen size)
+- [ ] TFLM input: uint8 NHWC 1×300×300×3 (scale 1/128, zero point 128), feeding
+      the in-graph int8 `QUANTIZE` (or the corresponding contract for a new size)
 - [ ] ExecuTorch input: uint8 NHWC 1×320×320×3
 - [ ] Output layout matches A, B or C — decode logs a one-time WRN for C
 - [ ] Class ids: person must be **0** (COCO indexing; torchvision exports are

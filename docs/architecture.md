@@ -18,8 +18,8 @@
 │                                  events.c (msgq) │           │           │
 │                                  pir.c  buzzer.c │    ┌──────┴─────────┐ │
 │                                                  │    │ detector backend│ │
-│  8 MB octal PSRAM: TFLM arena, scratch           │    │ mock | tflite  │ │
-│  16 MB flash (XIP): code, pg_model_blob[]        │    │ | executorch   │ │
+│  8 MB octal PSRAM: TFLM arena, frame buffers     │    │ mock | tflite  │ │
+│  16 MB flash (XIP): code, 7.3 MB model blob      │    │ | executorch   │ │
 └──────────────────────────────────────────────────┴────┴────────────────┘
                                            │ UART0 GPIO43/44 → CH340
                                            ▼ /dev/ttyUSB0, 115200 tagged lines
@@ -62,7 +62,8 @@
 | Buzzer | `app/src/buzzer.c` | work-queue beep pattern; posts `ALARM_DONE`; console-only fallback |
 | Camera | `app/src/camera.c` / `camera_mock.c` | Zephyr video API buffer pump; synthetic frames on mock |
 | Detector dispatch | `app/src/detector_dispatch.c` | vtable registry, backend-agnostic entry points |
-| Backend: TFLM | `app/src/detector_tflite.cpp` | interpreter, ops, quantization, PSRAM arena |
+| Backend: TFLM | `app/src/detector_tflite.cpp` | interpreter, ops, int8 EXP/LOGISTIC kernels, PSRAM arena |
+| SIMD kernels | `$(WORKSPACE)/modules/lib/esp-nn` | ESP32-S3 ESP-NN, supplied as `ZEPHYR_EXTRA_MODULES` |
 | Backend: ExecuTorch | `app/src/detector_execu.cpp` | portable runtime on host; documented stub on target |
 | Backend: mock | `app/src/detector_mock.c` | deterministic schedule, no model |
 | Shared decode | `app/include/pg/ssd_decode.hpp` | SSD output layouts A/B/C → `pg_detection` |
@@ -88,6 +89,17 @@
 
 | Region | Used for |
 |---|---|
-| Flash (16 MB N16R8, XIP via cache) | code and embedded `pg_model_blob[]` (~3 MB int8 SSD) inside the 5.95 MB `image-0` partition |
-| PSRAM (8 MB octal, `CONFIG_ESP_SPIRAM`) | static `.ext_ram.bss`: TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), detector scratch (270–288 KB), video pool |
-| SRAM | threads, stacks (main 16 KB for backends with C++), msgq, kernel data |
+| Flash (16 MB N16R8, XIP via cache, QIO) | code and embedded `pg_model_blob[]` (7.3 MB int8 SSD) inside the 15,744 KiB `image-0` partition |
+| PSRAM (8 MB octal, 80 MHz) | static `.ext_ram.bss`: TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), RGB888 input, mock frame, video pool |
+| SRAM | threads, stacks (main 16 KB for backends with C++), msgq, kernel data, 48 KiB ESP-NN preferred scratch |
+
+## Firmware variants
+
+All variants use the same application and detector vtable. `make tflite` is the
+production target image (OV2640, AM312, 60 s warm-up). `make tflite-simcam`
+keeps the real TFLM backend but substitutes the synthetic camera and PIR,
+disables warm-up, and enables raw-score timing and slow-op profiling; it exists
+to validate the embedded model while DVP capture is blocked. `make bringup`
+uses the real camera with a mock detector and I2C/video diagnostics. `make
+executorch` remains the documented portable target stub; the real ExecuTorch
+runtime check is `make execu-host`.

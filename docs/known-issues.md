@@ -42,8 +42,9 @@ remove the stub logs — they are the honesty contract.
 ## K7 — OV2640 SCCB address is 0x3c on this carrier
 An `i2c scan i2c1` on the connected GOOUUU board found one device at 7-bit
 address **`0x3c`**, not the `0x30` used by the stock `esp32s3_eye` tree. The
-board overlay overrides the OV2640 `reg` property accordingly. If a replacement
-module does not probe, scan the bus and update the overlay; do not assume OV5640.
+board overlay recreates the OV2640 node at `ov2640@3c` so `reg` and the unit
+address agree. If a replacement module does not probe, scan the bus and update
+the overlay; do not assume OV5640.
 
 ## K8 — OV2640 detected/configured but no DVP frame completion
 On the connected GOOUUU board, the OV2640 responds at `i2c1`/`0x3c`, accepts
@@ -54,7 +55,10 @@ XCLK, explicit 8-bit endpoint polarity, 3 capture buffers, and 192 DMA
 descriptors. The installed DVP/clock driver matches upstream main. Remaining
 suspects are the physical camera data path/cable or a sensor module fault. Use
 `make bringup` + `make monitor`; do not claim camera capture until a frame is
-observed.
+observed. On 2026-12-04 the TFLM boot additionally logged `OV2640 not detected`,
+so SCCB probing is intermittent as well; reseat/replace the FPC/module before
+more driver changes. The synthetic-camera TFLM image bypasses only this input
+problem, not the hardware defect.
 
 ## K9 — Xubuntu 26.04 package drift
 `env/setup_env.sh` pins behavior by *checking for tools* rather than assuming
@@ -76,8 +80,10 @@ the module fails to compile.
 ## K12 — Board flash geometry is not the stock esp32s3_eye default
 The GOOUUU uses an N16R8 (16 MB flash / 8 MB PSRAM). The stock board defaults to
 a 4 MB partition table, so `goouuu_esp32s3_cam.overlay` deletes and replaces it
-with the 16 MB layout and sets `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y`. Without this,
-the large model image cannot fit. Do not remove the board overlay.
+with the 16 MB layout and sets `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y`. Phase 1 is
+single-image: `slot0_partition` is 15,744 KiB and unused OTA/appcpu/lpcore
+slots are removed, because the 7.3 MB model plus app exceeds the stock 5952 KiB
+slot. Do not remove the board overlay or shrink that partition.
 
 ## K13 — `/dev/ttyUSB0` is UART0 through CH340
 The GOOUUU has two USB-C ports. Phase-1 console/flashing uses UART0 GPIO43/44
@@ -96,3 +102,20 @@ At 320x240 RGB565, a 153,600-byte frame becomes 76 descriptors after the DMA
 driver splits 4095-byte video blocks into 4-byte-aligned transfers. The 64
 descriptor default fails at stream start; target and bring-up configs set
 `CONFIG_DMA_ESP32_MAX_DESCRIPTOR_NUM=192`.
+
+## K16 — Real TFLM inference works, but the 300x300 SSD is not real-time
+The reference TFLM kernels need more than 10 minutes for this 1.237 GMAC graph.
+ESP-NN SIMD, QIO flash, 80 MHz PSRAM, a 48 KiB internal-SRAM preferred scratch,
+and the int8 LOGISTIC LUT reduce the measured invoke to **5856 ms** (plus 65 ms
+preprocess and 76 ms decode) at 240 MHz. TFLM's stock int8 LOGISTIC alone took
+885 ms; the LUT is bit-exact because Prepare evaluates the reference kernel for
+all 256 input bytes. Per-op profiling also shows expensive large convolutions,
+including the 3x3 256-to-512 prediction-backbone layer. Reducing the 1x1 panel
+size did not help and was reverted. Treat ~5.9 s as the current functional
+baseline; a smaller/faster export is the next meaningful latency lever.
+
+## K17 — ROM SHA-256 warning is expected for the current esptool image
+The ROM loader prints `SHA-256 comparison failed ... Attempting to boot anyway`
+because esptool reports that the SHA256 digest is not appended to this image.
+The application still boots and runs; this warning is distinct from flash write
+verification, which reports `Hash of data verified`.
