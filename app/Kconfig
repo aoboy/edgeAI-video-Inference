@@ -65,6 +65,24 @@ config PG_TFLM_ARENA_BYTES
 	  arena is placed in PSRAM via .ext_ram.bss on ESP32-S3
 	  (CONFIG_ESP_SPIRAM=y). Increase if AllocateTensors fails.
 
+config PG_TFLM_TRACE_SCORES
+	bool "Log raw TFLM SSD scores for every inference"
+	depends on PG_BACKEND_TFLITE
+	help
+	  Diagnostic for camera-blocked bring-up: after each Invoke, scan the
+	  raw SSD score tensor and log the best person score (class 0) plus the
+	  best class overall. This proves the embedded model is executing even
+	  when the frame source is synthetic. Leave off in production images to
+	  keep the console contract quiet.
+
+config PG_TFLM_PROFILE_OPS
+	bool "Log TFLM operators slower than 100 ms"
+	depends on PG_BACKEND_TFLITE
+	help
+	  Installs a small MicroProfilerInterface that logs every operator
+	  taking at least 100 ms. Use it to find which layer dominates the
+	  inference time when tuning the ESP-NN/PSRAM configuration.
+
 config PG_CAMERA_MOCK
 	bool "Use synthetic camera frames instead of the DVP camera"
 	default y if PG_BACKEND_MOCK
