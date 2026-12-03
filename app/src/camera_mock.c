@@ -6,6 +6,7 @@
  *        has plausible input without hardware.
  */
 #include "pg/camera.h"
+#include "pg/ext_ram.h"
 #include "pg/log_tags.h"
 
 #include <errno.h>
@@ -18,7 +19,9 @@ LOG_MODULE_REGISTER(pg_camera_mock, CONFIG_LOG_DEFAULT_LEVEL);
 #define MOCK_W 320
 #define MOCK_H 240
 
-static uint16_t frame_buf[MOCK_W * MOCK_H];
+/* 153600 B: too large for the internal system heap, and the detector only
+ * reads it, so keep it in PSRAM like the other full-frame buffers. */
+static uint16_t frame_buf[MOCK_W * MOCK_H] PG_EXT_RAM_BSS;
 static uint32_t frame_no;
 
 /* RGB565 components. */
