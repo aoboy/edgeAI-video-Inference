@@ -62,6 +62,7 @@ HOST_MOCK_CONF:= -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/host_mock.conf)
 
 WEST   ?= west
 PYTHON ?= python3
+TFLITE_PYTHON ?= $(HOME)/.virtualenvs/tensorflow/bin/python
 EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 
 # Wall-clock limit for `make demo`; Ctrl-C stops it earlier. Fractional seconds
@@ -69,17 +70,18 @@ EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 DEMO_TIMEOUT ?= 20
 
 # ---------------------------------------------------------------- targets ----
-.PHONY: help setup deps env-check models blob tflite tflite-simcam executorch \
-        mock bringup demo all flash-tflite flash-tflite-simcam flash-execu \
-        flash-mock flash-bringup monitor clean pristine test-host export-pte \
-        export-pte-smoke execu-host check-esp-nn
+.PHONY: help setup deps env-check models export-tflite blob tflite tflite-simcam \
+        executorch mock bringup demo all flash-tflite flash-tflite-simcam \
+        flash-execu flash-mock flash-bringup monitor clean pristine test-host \
+        export-pte export-pte-smoke execu-host check-esp-nn
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
 	@echo
 	@echo "  make env-check      inspect the active Python/Zephyr build environment"
 	@echo "  make setup          fresh-machine setup (reuses active west + installed SDK)"
-	@echo "  make models         download COCO SSD int8 into models/ (sha256-checked)"
+	@echo "  make models         download the pinned TF1 SSD graph (sha256-checked)"
+	@echo "  make export-tflite  export model A with full-integer quantization"
 	@echo "  make blob           embed current model blobs as C arrays (tools/blobify.py)"
 	@echo
 	@echo "  make tflite         build TFLite-Micro firmware   -> build/tflite"
@@ -124,6 +126,12 @@ env-check: deps
 
 models:
 	bash $(PROJECT_ROOT)/env/download_models.sh $(MODELS_DIR)
+
+# Model A: use the dedicated TensorFlow environment, not the Zephyr one.
+export-tflite:
+	$(TFLITE_PYTHON) $(PROJECT_ROOT)/tools/export_tflite_int8.py \
+	  --frozen-graph $(MODELS_DIR)/ssd_mobilenet_v1_coco_2018_01_28/frozen_inference_graph.pb \
+	  --output $(MODELS_DIR)/voc6_ssd_int8.tflite
 
 blob:
 	$(PYTHON) $(PROJECT_ROOT)/tools/blobify.py --models-dir $(MODELS_DIR) --out-dir $(APP_DIR)/src/generated

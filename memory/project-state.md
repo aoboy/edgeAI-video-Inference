@@ -11,6 +11,9 @@
 - 2026-12-04: `make demo` and `make test-host` remain green; `make tflite` and
   `make executorch` build for the target. Added pinned, idempotent
   `env/fetch_esp_nn.sh` and hooked it into fresh-machine setup.
+- 2026-12-04: model A is reproducible with `make models && make export-tflite`;
+  the checked-in exporter regenerated the exact validated SHA-256, and the
+  Zenodo downloader passed its pinned archive checksum/extraction test.
 - 2026-12-04: live camera inference is still blocked by K8 (latest boot says
   `OV2640 not detected`; earlier SCCB/configuration worked but DMA frames never
   completed). The synthetic-camera image validates the model only, not capture.

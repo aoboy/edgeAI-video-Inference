@@ -157,7 +157,8 @@ camera FPC/module or inspect PCLK/D0-D7 with a logic analyzer.
 ## D-21 (2026-12-04) — model A uses the Zenodo graph and full-integer MLIR export
 The canonical TFLM path is the TF1 SSD-MobileNetV1 frozen graph from Zenodo
 record 3361502, pruned before preprocessing/NMS and converted with modern MLIR
-full-integer quantization. The resulting 7.3 MB model has uint8 NHWC
+full-integer quantization (`make models && make export-tflite`; the re-export
+is byte-identical to the validated model). The resulting 7.3 MB model has uint8 NHWC
 [1,300,300,3] input (scale 1/128, zero point 128), float boxes [1917,4] and
 background-free float scores [1,1917,90]. Host int8/float score parity was
 checked on three images. Legacy frozen-graph conversion left float weights and

@@ -18,7 +18,7 @@ harness, portable+mock on target).
 | Task | Command |
 |---|---|
 | Bootstrap env | `make setup` (fresh machines only; reuses active west + installed SDK) |
-| Fetch model | `make models` |
+| Fetch model | `make models` (Zenodo TF1 graph), `make export-tflite` (model A) |
 | Build TFLM image | `make tflite` (requires ESP-NN, fetched by `make setup`) |
 | Build TFLM diagnostic image | `make tflite-simcam` (real model, synthetic camera/PIR) |
 | Build ExecuTorch image | `make executorch` (target stub) |

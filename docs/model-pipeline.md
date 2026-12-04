@@ -49,8 +49,16 @@ The resulting `models/voc6_ssd_int8.tflite` contract is:
 | Decoder | firmware layout C, threshold + top-k; no baked-in NMS |
 | Compute | 34 convolutions, approximately 1.237 GMAC |
 
-Run `make blob && make tflite` after replacing the model. The generated blob is
-never hand-edited. Host int8/float comparisons passed on Grace Hopper
+Reproduce the download and export with the existing task-specific environment:
+
+```bash
+make models
+make export-tflite   # uses ~/.virtualenvs/tensorflow/bin/python
+make blob && make tflite
+```
+
+The generated blob is never hand-edited. Host int8/float comparisons passed on
+Grace Hopper
 (`0.7891/0.7776` person), `image2.jpg` (`0.8750/0.8738` person), and
 `image1.jpg` (`0.9375` dog, `0.1719/0.1663` person).
 
