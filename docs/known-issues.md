@@ -4,9 +4,9 @@
 Current Zephyr uses `CONFIG_VIDEO_ESP32`, `CONFIG_VIDEO_BUFFER_POOL_NUM_MAX`
 and `CONFIG_VIDEO_BUFFER_POOL_HEAP_SIZE`; the older
 `VIDEO_ESPRESSIF_DVP`/`VIDEO_BUFFER_POOL_NUM_VBUFS`/`SZ_MAX` names are gone.
-The target fragments now use the current names. The GOOUUU target uses an
-OV2640, so both images enable `CONFIG_VIDEO_OV2640`. OV5640 is not target
-hardware and would require the optional sensor overlay plus driver switch.
+The target fragments now use the current names. The connected GOOUUU unit was
+later identified as OV5640 (K7), so its images append `cfg/ov5640.conf` and the
+sensor overlay; the OV2640 variant keeps `CONFIG_VIDEO_OV2640`.
 
 ## K2 — ESP32-S3 DVP capture bug (upstream, fixed)
 Zephyr issue #101995: OV2640 driver initialized but `video_dequeue()` timed out
@@ -39,26 +39,25 @@ mock detections. Real execution is limited to the standalone host harness this
 phase (`make execu-host`). See docs/executorch.md for the phase-3 plan. Don't
 remove the stub logs — they are the honesty contract.
 
-## K7 — OV2640 SCCB address is 0x3c on this carrier
-An `i2c scan i2c1` on the connected GOOUUU board found one device at 7-bit
-address **`0x3c`**, not the `0x30` used by the stock `esp32s3_eye` tree. The
-board overlay recreates the OV2640 node at `ov2640@3c` so `reg` and the unit
-address agree. If a replacement module does not probe, scan the bus and update
-the overlay; do not assume OV5640.
+## K7 — The connected camera is OV5640, not OV2640 (identified 2026-12-04)
+The sensor responds at `i2c1` address `0x3c`. Its 8-bit OV2640 ID reads return
+zero, but the 16-bit `0x300a/0x300b` registers return **`0x56/0x40` = OV5640**.
+This explains why the OV2640 driver initialized but never produced video. Use
+`cfg/ov5640.conf` plus `ov5640_template.overlay` (`make bringup-ov5640`,
+`make tflite-ov5640`, `make tflite-ov5640-sim`). The original OV2640 variant
+remains available for a carrier actually fitted with that sensor.
 
-## K8 — OV2640 detected/configured but no DVP frame completion
-On the connected GOOUUU board, the OV2640 responds at `i2c1`/`0x3c`, accepts
-RGB565 captures, and DMA starts. `video_dequeue()` still times out (`-11`)
-with no frame completion. UART0, PSRAM, I2C, enqueue type and descriptor sizing
-are validated. Tested without success: 320x240 and 160x120, 10 MHz and 20 MHz
-XCLK, explicit 8-bit endpoint polarity, 3 capture buffers, and 192 DMA
-descriptors. The installed DVP/clock driver matches upstream main. Remaining
-suspects are the physical camera data path/cable or a sensor module fault. Use
-`make bringup` + `make monitor`; do not claim camera capture until a frame is
-observed. On 2026-12-04 the TFLM boot additionally logged `OV2640 not detected`,
-so SCCB probing is intermittent as well; reseat/replace the FPC/module before
-more driver changes. The synthetic-camera TFLM image bypasses only this input
-problem, not the hardware defect.
+## K8 — First DVP capture works after sensor and EOF corrections (2026-12-05)
+With the OV5640 driver, PCLK/HREF/data are active and DMA writes RGB565 frames.
+`env/patches/zephyr_esp32_dvp_eof.patch` latches XCLK before sensor probing and
+uses byte-length EOF for frames up to 65,536 bytes; larger frames keep VSYNC
+EOF. Verified first captures: **38,400 B at 160x120** and **153,600 B at
+320x240**. The simulated-trigger TFLM image then completed a real-camera
+inference in **5,958 ms** (no detections in the presented scene). Repeated
+capture still fails; see K18. The endpoint `hsync-active`/`vsync-active`
+properties do not affect this ESP32 driver; its `invert-*` node properties are
+the effective controls. GPIO15 is output-only by default, so a zero GPIO-shell
+read is not proof that XCLK is stopped.
 
 ## K9 — Xubuntu 26.04 package drift
 `env/setup_env.sh` pins behavior by *checking for tools* rather than assuming
@@ -119,3 +118,13 @@ The ROM loader prints `SHA-256 comparison failed ... Attempting to boot anyway`
 because esptool reports that the SHA256 digest is not appended to this image.
 The application still boots and runs; this warning is distinct from flash write
 verification, which reports `Hash of data verified`.
+
+## K18 — Only the first DVP frame per boot currently completes
+The first OV5640 capture and first real-camera TFLM inference are verified, but
+the next `video_dequeue()` times out with `-EAGAIN` (`-11`). Lightweight DMA
+reload, full DMA reconfiguration, CAM stop/start, LCD_CAM deinit/reinit, sensor
+power stop/start and format reapplication were all tested without a second EOF;
+the unsuccessful restart experiments were reverted. Do not claim continuous
+capture. The next useful work is to compare Zephyr's GDMA/LCD_CAM EOF/reload
+sequence with Espressif's `esp32-camera` driver (or use that driver as a
+reference runtime), rather than trying more polarity or buffer-size variants.

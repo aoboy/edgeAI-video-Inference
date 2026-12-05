@@ -29,11 +29,11 @@ description: Flash a person-guard image to the GOOUUU ESP32-S3-CAM over the CH34
 
 ## Hardware bring-up image
 
-`make bringup && make flash-bringup` builds a diagnostic image with the real
-OV2640, mock detector and simulated motion. It exposes the I2C shell
-(`i2c scan i2c1`) and verbose video/DMA logs. Expected boot prefix:
-`uart:~$`, PSRAM 8 MB, OV2640 detected. Current board state: capture still
-times out (known-issues K8), although UART/I2C/buffer/DMA setup succeeds.
+`make bringup-ov5640 && make flash-bringup-ov5640` builds a diagnostic image
+with the connected OV5640, mock detector and simulated motion. It exposes I2C
+and GPIO shells plus sensor/DMA diagnostics. Expected boot: PSRAM 8 MB, sensor
+16-bit ID `0x56/0x40`, then one valid frame. Only the first capture completes;
+the second times out (known-issues K18).
 
 ## Troubleshooting
 
@@ -41,7 +41,7 @@ times out (known-issues K8), although UART/I2C/buffer/DMA setup succeeds.
 |---|---|
 | No console at all | wrong port (`/dev/ttyUSB0` vs `/dev/ttyACM0`), wrong baud, or board overlay missing UART0 chosen node |
 | Permission denied on `/dev/ttyUSB0` | add the user to `dialout` and re-login |
-| `[PG][CAM] dequeue timeout` | OV2640 capture still needs hardware verification; I2C is confirmed at `0x3c`; check camera flex/data path and upstream DVP issue (K8) |
+| `[PG][CAM] dequeue timeout` | First frame is proven; repeat capture is the open K18 GDMA/LCD_CAM EOF issue, not an I2C address problem |
 | Image does not fit / flash geometry warning | board overlay missing or 16 MB flash-size config missing |
 | `[PG][DET] Invoke failed` | model uses an op absent from the resolver or TFLite_Detection_PostProcess — docs/model-pipeline.md |
 | Motion lines never appear | AM312 OUT must be GPIO47, VCC 3.3 V, common GND — docs/wiring.md |

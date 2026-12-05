@@ -6,7 +6,8 @@ context lives in `memory/` and `docs/`.
 ## Mission
 
 GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8, 16 MB flash / 8 MB PSRAM) + Zephyr RTOS:
-the AM312 PIR on GPIO47 triggers the OV2640 camera, a neural detector classifies
+the AM312 PIR on GPIO47 triggers the DVP camera (the connected unit identifies
+as **OV5640**, not the originally documented OV2640), a neural detector classifies
 the frame (person + bicycle/car/cat/dog/bottle), and the KY-012 buzzer on GPIO21
 beeps 4 s when a person is detected. Phase 1 = detection is visible on the CH340
 UART0 console (`/dev/ttyUSB0`) only. Two firmware variants from one app:
@@ -24,7 +25,9 @@ harness, portable+mock on target).
 | Build ExecuTorch image | `make executorch` (target stub) |
 | Verify source ExecuTorch runtime | `make execu-host` (real 1.5.1 C++ harness) |
 | Build mock image | `make mock` |
-| Camera/hardware bring-up image | `make bringup`, `make flash-bringup` |
+| Camera/hardware bring-up image | `make bringup-ov5640`, `make flash-bringup-ov5640` |
+| Real OV5640 + real TFLM, simulated PIR | `make tflite-ov5640-sim`, `make flash-tflite-ov5640-sim` |
+| Production OV5640 image | `make tflite-ov5640`, `make flash-tflite-ov5640` |
 | Run console demo, no hardware | `make demo` (native_sim, `DEMO_TIMEOUT=20`, Ctrl-C stops) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
 | Flash / monitor | `make flash-tflite`, `make flash-tflite-simcam`, `make monitor` (`/dev/ttyUSB0`) |
@@ -33,7 +36,8 @@ Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace
 layout (`~/zephyrproject`, manifest repo = zephyr v4.5.0, tflite-micro enabled
 via `manifest.project-filter`). It also runs `env/fetch_esp_nn.sh`, which pins
 the ESP-NN extra module to `34e2631`; do not patch Zephyr's tflite-micro module
-for ESP-NN. On the configured workstation, activate the
+for ESP-NN. The reviewed GOOUUU DVP fixes are carried in `env/patches/` and
+applied by `env/apply_zephyr_patches.sh`. On the configured workstation, activate the
 existing environment with `workon zephyr_rtos` and verify it with
 `make env-check`; do not run setup for routine builds. Use `pytorch_cu132` for
 ExecuTorch export and `tensorflow` for TFLite conversion (`deactivate` to leave
@@ -48,12 +52,14 @@ an environment). See `docs/environment.md`.
   `EXTRA_CONF_FILE`.
 - `app/overlays/goouuu_esp32s3_cam.overlay` — N16R8 flash partitions and UART0
   console; `pg_hardware.overlay` — AM312 GPIO47 and KY-012 GPIO21. Both are
-  required for target builds; do not edit pins ad hoc.
+  required for target builds; add `ov5640_template.overlay` for the connected
+  OV5640 unit. Do not edit pins ad hoc.
 - `app/src/` — `main.c` state machine; pure/portable logic must stay in
   `labels.c`, `stats.c`, `preprocess.c`, `detector_mock.c` (compiled unchanged
   by `tests/host/`).
-- `env/` — fresh-machine setup and pinned ESP-NN fetch; routine builds reuse
-  the existing workspace instead of rerunning these scripts.
+- `env/` — fresh-machine setup, pinned ESP-NN fetch and reviewed Zephyr DVP
+  patches; routine builds reuse the existing workspace instead of rerunning
+  these scripts.
 - `docs/` — architecture, wiring, model-pipeline, executorch, graphify,
   known-issues, roadmap. Update the relevant doc with any change that makes it
   stale.
@@ -98,14 +104,15 @@ an environment). See `docs/environment.md`.
 6. Keep log lines single-line (no multiline Kconfigs in output) — they feed a
    greppable phase-1 workflow and later a log parser.
 7. Hardware is fixed: GOOUUU ESP32-S3-CAM, AM312 GPIO47, KY-012 GPIO21,
-   UART0/CH340 `/dev/ttyUSB0`. Preserve the 16 MB board overlay; the stock
-   4 MB partition table cannot hold the model image.
+   UART0/CH340 `/dev/ttyUSB0`, DVP sensor identified as OV5640 (`0x56/0x40`).
+   Preserve the 16 MB board overlay; the stock 4 MB partition table cannot
+   hold the model image. Do not claim repeated captures until K18 is fixed.
 
 ## Definition of done for a code change
 
 - [ ] `make demo` runs end-to-end on native_sim, console shows IR → CAM → DET → BUZ.
 - [ ] `make test-host` passes.
-- [ ] `make tflite` (and `make executorch`) still build for
-  `BOARD=esp32s3_eye/esp32s3/procpu` with both GOOUUU overlays.
+- [ ] `make tflite` and `make tflite-ov5640` (and `make executorch`) still build
+  for `BOARD=esp32s3_eye/esp32s3/procpu` with the GOOUUU overlays.
 - [ ] New Kconfig options documented in `app/Kconfig` help text.
 - [ ] `memory/project-state.md` updated (one line: what changed, date).

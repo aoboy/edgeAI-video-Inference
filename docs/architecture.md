@@ -96,10 +96,11 @@
 ## Firmware variants
 
 All variants use the same application and detector vtable. `make tflite` is the
-production target image (OV2640, AM312, 60 s warm-up). `make tflite-simcam`
-keeps the real TFLM backend but substitutes the synthetic camera and PIR,
-disables warm-up, and enables raw-score timing and slow-op profiling; it exists
-to validate the embedded model while DVP capture is blocked. `make bringup`
-uses the real camera with a mock detector and I2C/video diagnostics. `make
-executorch` remains the documented portable target stub; the real ExecuTorch
-runtime check is `make execu-host`.
+OV2640 production variant; the connected unit uses `make tflite-ov5640`
+(AM312, 60 s warm-up). `make tflite-simcam` keeps the real TFLM backend but
+substitutes the synthetic camera and PIR, disables warm-up, and enables
+raw-score timing and slow-op profiling. `make bringup-ov5640` uses the real
+OV5640 with a mock detector and I2C/GPIO/video diagnostics;
+`make tflite-ov5640-sim` combines that real camera with real TFLM and a
+simulated PIR trigger. `make executorch` remains the documented portable target
+stub; the real ExecuTorch runtime check is `make execu-host`.

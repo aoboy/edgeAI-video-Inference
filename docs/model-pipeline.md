@@ -76,7 +76,9 @@ LUT alone removed about 0.84 s while preserving scores. This is a functional
 real-inference result, not real-time performance; see known-issues K16.
 
 Use `make tflite-simcam` for repeatable real-model diagnostics without camera
-input. Production `make tflite` keeps the OV2640 and the 60 s PIR warm-up.
+input. `make tflite-ov5640` is the connected-sensor production variant and
+keeps the 60 s PIR warm-up; `make tflite-ov5640-sim` proves the first real
+camera frame and inference (repeat capture remains K18).
 
 ## Recipe B: ExecuTorch .pte
 

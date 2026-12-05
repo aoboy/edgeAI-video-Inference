@@ -186,3 +186,19 @@ and PIR, zero warm-up, score/timing traces and slow-op profiling. It exists to
 prove on-device model execution while OV2640 capture is blocked. Production
 `make tflite` retains the physical camera/PIR, the 60 s AM312 settling window
 and quiet logs. No real-camera detection is claimed until a DMA frame completes.
+
+## D-25 (2026-12-05) — connected sensor is OV5640, superseding D-19
+SCCB identification on the fitted module returns 0x56/0x40 from 16-bit
+0x300a/0x300b; the 8-bit OV2640 ID reads return zero. The camera is therefore
+OV5640 despite the carrier's earlier OV2640 documentation. Use cfg/ov5640.conf
+and ov5640_template.overlay via make bringup-ov5640 / tflite-ov5640 /
+tflite-ov5640-sim. Keep the OV2640 configuration for a module that actually
+returns 0x26/0x42. This is a probe-based correction, not a board/pin change.
+
+## D-26 (2026-12-05) — carry only the minimal DVP EOF fixes
+env/patches/zephyr_esp32_dvp_eof.patch latches XCLK before sensor probing and
+uses byte-length EOF for frames <=65536 bytes (larger frames use VSYNC EOF).
+The first 160x120 and 320x240 captures and the first real-camera inference are
+verified. Only the first frame per boot completes (K18). DMA reload, full DMA
+reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
+a second EOF and were reverted; do not reintroduce them as an unverified fix.

@@ -1,7 +1,7 @@
 # person-guard
 
 GOOUUU ESP32-S3-CAM (ESP32-S3-N16R8) + Zephyr RTOS security sentinel: an AM312
-Mini PIR trips the OV2640 camera, an on-device neural detector (person + 5
+Mini PIR trips the DVP camera (OV5640 on the connected unit), an on-device neural detector (person + 5
 common objects) runs on the captured frame, and the KY-012 active buzzer sounds
 for **4 seconds** when a **person** is seen.
 
@@ -25,7 +25,7 @@ JPEG/MP4 capture and streaming come in phase 2 (see `docs/roadmap.md`).
 |---|---|---|
 | MCU/board | GOOUUU ESP32-S3-CAM, ESP32-S3-N16R8 (Xtensa LX7, 16 MB flash, 8 MB octal PSRAM) | `esp32s3_eye` base + `goouuu_esp32s3_cam.overlay` |
 | PIR | AM312 Mini PIR (VCC / OUT / GND) | **OUT → GPIO47**, interrupt, active HIGH |
-| Camera | OV2640 2 MP (DVP 8-bit + SCCB) | Zephyr `video` API; GOOUUU pin map matches `esp32s3_eye`, `CONFIG_VIDEO_OV2640=y` |
+| Camera | OV5640 (connected unit, DVP 8-bit + SCCB) | Zephyr `video` API; GOOUUU pin map matches `esp32s3_eye`, `CONFIG_VIDEO_OV5640=y`; OV2640 variant also supported |
 | Buzzer | KY-012 active buzzer module | **S → GPIO21**, 250 ms pattern for 4 s |
 | Serial | CH340 USB-UART | UART0 GPIO43/44, `/dev/ttyUSB0`, 115200 8N1 |
 
@@ -48,7 +48,7 @@ person-guard/
 │   ├── cfg/               # tflite.conf / executorch.conf / mock.conf / hw.conf
 │   ├── include/pg/        # public headers (detector vtable, events, camera, ...)
 │   ├── src/               # main.c state machine + hardware + detectors
-│   └── overlays/          # GOOUUU board, AM312/KY-012 wiring, optional OV5640 template
+│   └── overlays/          # GOOUUU board, AM312/KY-012 wiring, OV5640 sensor overlay
 ├── env/
 │   ├── setup_env.sh       # fresh-machine fallback; reuses active west/SDK
 │   └── download_models.sh # fetches/verifies the COCO SSD int8 model
@@ -72,23 +72,32 @@ person-guard/
 workon zephyr_rtos
 make env-check
 
-# 2. Model (one-time; downloads ~3 MB int8 SSD and records its sha256)
+# 2. Model A (one-time): fetch the pinned TF1 graph and export the validated
+#    7.3 MB full-integer SSD with the existing TensorFlow environment.
 make models
+make export-tflite
+make blob
 
 # 3a. No hardware? Full pipeline demo in the console (native_sim).
 #     Runs for 20 s by default; Ctrl-C stops early.
 make demo
 DEMO_TIMEOUT=45 make demo   # any positive seconds, fractions allowed
 
-# 3b. Hardware diagnostic: real OV2640 + simulated motion + I2C shell
-make bringup
-make flash-bringup
+# 3b. Hardware diagnostic: real OV5640 + simulated motion + I2C/GPIO shell
+make bringup-ov5640
+make flash-bringup-ov5640
 
-# 3c. Verify real ExecuTorch 1.5.1 runtime + four-output model contract:
+# 3c. Real camera + real TFLM with a simulated PIR trigger (no warm-up).
+#     First 320x240 capture + inference is verified; repeat capture is K18.
+make tflite-ov5640-sim
+make flash-tflite-ov5640-sim
+
+# 3d. Verify real ExecuTorch 1.5.1 runtime + four-output model contract:
 make execu-host
 
-# 3d. Firmware images
-make tflite          # -> build/tflite/zephyr/zephyr.elf  (TFLite Micro backend)
+# 3e. Firmware images
+make tflite          # -> build/tflite/zephyr/zephyr.elf  (TFLM, OV2640 variant)
+make tflite-ov5640   # -> build/tflite-ov5640/zephyr/zephyr.elf (production sensor)
 make executorch      # -> build/executorch/zephyr/zephyr.elf (ExecuTorch backend)
 make all             # both, plus the mock image used by CI
 

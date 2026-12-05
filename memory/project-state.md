@@ -1,6 +1,6 @@
 # project-state.md — what is done, what is next (agent memory)
 
-## Status snapshot (updated 2026-12-04)
+## Status snapshot (updated 2026-12-05)
 
 - 2026-12-04: real on-device model-A inference works on the GOOUUU through the
   canonical 7.3 MB int8 SSD + TFLM + ESP-NN path. `make tflite-simcam` measures
@@ -14,9 +14,12 @@
 - 2026-12-04: model A is reproducible with `make models && make export-tflite`;
   the checked-in exporter regenerated the exact validated SHA-256, and the
   Zenodo downloader passed its pinned archive checksum/extraction test.
-- 2026-12-04: live camera inference is still blocked by K8 (latest boot says
-  `OV2640 not detected`; earlier SCCB/configuration worked but DMA frames never
-  completed). The synthetic-camera image validates the model only, not capture.
+- 2026-12-05: the connected sensor is **OV5640** (`0x300a/0x300b = 0x56/0x40`),
+  not OV2640. `make bringup-ov5640` captures the first 160x120 frame, and
+  `make tflite-ov5640-sim` captures 320x240 then completes real TFLM inference
+  in 5,958 ms (no detections). Only the first frame per boot completes (K18);
+  failed DMA/CAM/sensor restart experiments were reverted. Production keeps
+  the physical PIR and 60 s warm-up.
 - 2026-11-27: documented and integrated the existing virtualenvwrapper stacks;
   `make env-check` verifies `zephyr_rtos`, and setup now reuses active West/SDK.
 - 2026-11-27: restored native_sim compilation and corrected shared preprocessing
@@ -75,9 +78,9 @@
   shared x86-64 libraries cannot link into native_sim. Phase 3 item.
 - G3: resolved 2026-11-27 — exact GOOUUU pins wired: AM312 GPIO47, KY-012
   GPIO21; board overlay selects UART0 `/dev/ttyUSB0` and 16 MB flash.
-- G4: OV2640 is detected/configured at `i2c1`/`0x3c`, but DVP frame capture
-  still times out on the connected board (known-issues K8). UART, PSRAM, I2C,
-  buffer enqueue and DMA setup are validated. The OV5640 template is optional.
+- G4: the connected OV5640 produces one valid DVP frame per boot (K8), including
+  a real-camera TFLM inference, but the second frame times out (K18). Continuous
+  capture is not yet solved; the original OV2640 driver mismatch is resolved.
 - G5: resolved 2026-11-27 — target fragments use the installed Zephyr video
   symbols and CPU-cluster board target; both images link.
 
@@ -88,12 +91,15 @@
   kernels/40 MHz PSRAM/DIO → 9.3 s ESP-NN/80 MHz/QIO → 6.7 s internal scratch →
   5.856 s with int8 LOGISTIC LUT. Production latency with real camera input is
   not yet measurable (K8).
+- 2026-12-05, real OV5640 320x240 frame + TFLM simulated trigger: capture
+  153,600 B, end-to-end detect 5,958 ms, no detections in the presented scene.
+  This is one real-camera inference per boot until K18 is fixed.
 
 ## Next actions (phase 2 candidates)
 
-1. Restore OV2640 capture: reseat/replace the FPC/module, then validate with
-   `make bringup`; use ESP-IDF/Arduino or a scope on XCLK/PCLK/VSYNC/HREF/D0-D7
-   if Zephyr still sees no completed frame.
+1. Fix repeat capture (K18): compare Zephyr's GDMA/LCD_CAM EOF/reload sequence
+   with Espressif's `esp32-camera` implementation or validate the sensor in that
+   reference runtime; do not retry the already-reverted restart experiments.
 2. Reduce the 5.9 s invoke time with a smaller/faster SSD export; preserve the
    validated layout-C/host-parity checks when changing the graph.
 3. JPEG capture → save/stream (phase 2, docs/roadmap.md).

@@ -13,6 +13,7 @@ Firmware overlays:
 |---|---|
 | `app/overlays/goouuu_esp32s3_cam.overlay` | 16 MB flash/partition layout, UART0 console |
 | `app/overlays/pg_hardware.overlay` | AM312 GPIO47, KY-012 GPIO21 |
+| `app/overlays/ov5640_template.overlay` | connected OV5640 sensor and DVP endpoint |
 
 ## 1. AM312 Mini PIR — GPIO47
 
@@ -40,9 +41,10 @@ Do not substitute a bare buzzer without adding an NPN transistor and base
 resistor. GPIO21 is SPI3 MOSI/SCLK on the borrowed `esp32s3_eye` board, but SPI
 and display support are disabled in this application.
 
-## 3. Camera — OV2640/DVP
+## 3. Camera — OV5640/DVP on the connected unit
 
-The fitted camera is the **OV2640 2 MP** sensor. The GOOUUU camera connector
+The connected camera identifies as **OV5640** (`0x300a=0x56`, `0x300b=0x40`),
+despite the carrier's original OV2640 documentation. The GOOUUU camera connector
 uses the same DVP/SCCB mapping as Zephyr's `esp32s3_eye` reference board:
 
 | Signal | GPIO | Signal | GPIO |
@@ -56,18 +58,20 @@ uses the same DVP/SCCB mapping as Zephyr's `esp32s3_eye` reference board:
 | Y3 | 9 | Y2 | 11 |
 
 The fitted module answers at 7-bit SCCB address **`0x3c`** on `i2c1`, verified
-with `i2c scan i2c1`; the board overlay overrides the base devicetree's `0x30`
-address. Both target fragments enable `CONFIG_VIDEO_OV2640=y`. Power/enable
-pins are controlled by the camera carrier circuitry.
+with `i2c scan i2c1`. OV5640 images append `cfg/ov5640.conf` and
+`ov5640_template.overlay`; the OV2640 variant remains for a module that returns
+`0x26/0x42` from the 8-bit ID registers. Power/enable pins are controlled by the
+camera carrier circuitry.
 
 The DVP data/clock pins do not overlap GPIO21 or GPIO47.
 
-### Optional OV5640 upgrade (not target hardware)
+### Capture validation
 
-`app/overlays/ov5640_template.overlay` remains as an unsupported starting point
-for an OV5640 swap. It requires the sensor overlay, verification of its SCCB
-address (`0x3c` typical) and enable pins, plus switching the driver from
-`CONFIG_VIDEO_OV2640` to `CONFIG_VIDEO_OV5640`.
+`make bringup-ov5640` verifies the first 160x120 RGB565 frame and enables I2C,
+GPIO and detailed sensor/DMA diagnostics. `make tflite-ov5640-sim` uses the real
+320x240 camera and real TFLM with a simulated PIR trigger and no warm-up;
+production `make tflite-ov5640` keeps the physical PIR and 60 s warm-up. Only
+the first frame per boot currently completes (known-issues K18).
 
 ## 4. Serial, flashing and console
 
