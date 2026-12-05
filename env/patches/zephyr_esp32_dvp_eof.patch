@@ -1,0 +1,33 @@
+diff --git a/drivers/video/video_esp32_dvp.c b/drivers/video/video_esp32_dvp.c
+index 6f46aa4d011..51d7251260f 100644
+--- a/drivers/video/video_esp32_dvp.c
++++ b/drivers/video/video_esp32_dvp.c
+@@ -228,6 +228,14 @@ static int video_esp32_set_stream(const struct device *dev, bool enable, enum vi
+ 		return error;
+ 	}
+ 
++	/* Small frames fit the 16-bit byte-length EOF register. Using the byte
++	 * count instead of VSYNC makes the first 160x120 capture complete;
++	 * larger frames keep the HAL's VSYNC EOF mode. */
++	if (data->active_vbuf->bytesused <= 65536) {
++		cam_ll_enable_vsync_generate_eof(data->hal.hw, false);
++		cam_ll_set_recv_data_bytelen(data->hal.hw,
++					     data->active_vbuf->bytesused - 1);
++	}
+ 	cam_hal_start_streaming(&data->hal);
+ 
+ 	error = video_stream_start(cfg->source_dev, type);
+diff --git a/soc/espressif/common/esp_lcd_cam.c b/soc/espressif/common/esp_lcd_cam.c
+index c5fa502dc88..370a11e9832 100644
+--- a/soc/espressif/common/esp_lcd_cam.c
++++ b/soc/espressif/common/esp_lcd_cam.c
+@@ -50,6 +50,9 @@ static int esp32_lcd_cam_init(void)
+ 	if (cam_clk && (ESP32_CLK_CPU_PLL_160M % cam_clk) == 0) {
+ 		cam_ll_select_clk_src(0, CAM_CLK_SRC_PLL160M);
+ 		cam_ll_set_group_clock_coeff(0, ESP32_CLK_CPU_PLL_160M / cam_clk, 0, 0);
++		/* Latch XCLK before the sensor's POST_KERNEL probe; stream start
++		 * otherwise updates it only after that probe has already failed. */
++		LCD_CAM.cam_ctrl.cam_update = 1;
+ 	} else {
+ 		LOG_ERR("Invalid cam_clk value. It must be a non-zero divisor of 160M");
+ 		return -EINVAL;

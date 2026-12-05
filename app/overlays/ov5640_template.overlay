@@ -1,21 +1,19 @@
 /*
- * OV5640 sensor overlay — OPTIONAL UPGRADE ONLY. The target GOOUUU
- * ESP32-S3-CAM uses an OV2640 and does not apply this overlay.
+ * OV5640 sensor overlay for the connected GOOUUU ESP32-S3-CAM.
+ *
+ * Although this carrier was originally documented as OV2640, its sensor
+ * returns 0x56/0x40 from the 16-bit 0x300a/0x300b ID registers: OV5640.
+ * The 8-bit OV2640 ID reads return zero, so do not probe it as OV2640.
  *
  * GOOUUU ESP32-S3-CAM has the same DVP/SCCB pin map as esp32s3_eye:
  *   i2c1 GPIO4/5, DVP GPIO6-GPIO18.
  *
- * Build with all three overlays and a fragment that selects OV5640:
- *
- *   west build -b esp32s3_eye/esp32s3/procpu app -- \
- *     -DEXTRA_DTC_OVERLAY_FILE="$(PWD)/app/overlays/goouuu_esp32s3_cam.overlay;\
- *$(PWD)/app/overlays/pg_hardware.overlay;\
- *$(PWD)/app/overlays/ov5640_template.overlay"
- *
- * Also set CONFIG_VIDEO_OV2640=n and CONFIG_VIDEO_OV5640=y in the backend
- * fragment. This overlay is not yet hardware-verified: confirm the camera's
- * enable/power pins and SCCB address before relying on it.
+ * Use `make bringup-ov5640`, `make tflite-ov5640`, or the simulated-trigger
+ * `make tflite-ov5640-sim`. These append cfg/ov5640.conf and this overlay to
+ * the common board/wiring configuration.
  */
+
+#include <zephyr/dt-bindings/video/video-interfaces.h>
 
 &i2c1 {
 	ov5640: camera@3c {
@@ -29,20 +27,27 @@
 
 		port {
 			ov5640_ep_out: endpoint {
-				remote-endpoint = <&dvp_ep_in>;
+				remote-endpoint-label = "dvp_ep_in";
+				bus-type = <VIDEO_BUS_TYPE_PARALLEL>;
+				hsync-active = <0>;
+				vsync-active = <0>;
+				pclk-sample = <1>;
 			};
 		};
 	};
 };
 
-&ov2640 {
-	status = "disabled";
-};
+/delete-node/ &ov2640;
 
 &lcd_cam_dvp {
 	source = <&ov5640>;
 };
 
 &dvp_ep_in {
-	remote-endpoint = <&ov5640_ep_out>;
+	/delete-property/ remote-endpoint;
+	remote-endpoint-label = "ov5640_ep_out";
+	bus-width = <8>;
+	hsync-active = <1>;
+	vsync-active = <1>;
+	pclk-sample = <1>;
 };

@@ -1,9 +1,9 @@
 /**
  * @file camera.c
  * @brief Hardware camera: Zephyr video API over the ESP32-S3 DVP controller +
- *        sensor (OV2640 on the GOOUUU ESP32-S3-CAM). Negotiates RGB565
- *        320x240 — the detector is sensor-agnostic. An optional OV5640
- *        template exists, but OV2640 is the target hardware.
+ *        sensor. Negotiates RGB565 320x240; the detector is sensor-agnostic.
+ *        The connected GOOUUU carrier identifies as OV5640, while the original
+ *        OV2640 configuration remains available for that module variant.
  *
  * Buffer flow (input streaming): N pre-allocated buffers are enqueued before
  * stream start; on each capture the previous buffer is re-enqueued and a full
@@ -16,7 +16,10 @@
 #include <errno.h>
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/video.h>
+#include <zephyr/drivers/i2c.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/sys_io.h>
+#include <soc/gpio_reg.h>
 
 LOG_MODULE_REGISTER(pg_camera, CONFIG_LOG_DEFAULT_LEVEL);
 
@@ -35,6 +38,9 @@ static const struct device *g_cam;
 #endif
 
 static struct video_buffer *g_last;
+#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
+static struct video_buffer *g_diag_buf;
+#endif
 static uint16_t g_width, g_height;
 
 int pg_camera_init(void)
@@ -73,6 +79,12 @@ int pg_camera_init(void)
 			LOG_ERR("[PG][CAM] buffer alloc failed (i=%d)", i);
 			return -ENOMEM;
 		}
+#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
+		if (i == 0) {
+			g_diag_buf = buf;
+			memset(buf->buffer, 0, CAM_BYTES);
+		}
+#endif
 		/* video_buffer_alloc() leaves type at 0; video_enqueue() rejects
 		 * that on current Zephyr. Declare these as capture buffers. */
 		buf->type = VIDEO_BUF_TYPE_INPUT;
@@ -89,6 +101,43 @@ int pg_camera_init(void)
 		return rc;
 	}
 	LOG_INF("[PG][CAM] hw camera ready: %dx%d RGB565, %d buffers", g_width, g_height, CAM_BUF_COUNT);
+#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
+	/* Bring-up only: re-read the OV2640 identity after XCLK is running. */
+	const struct i2c_dt_spec sensor =
+		I2C_DT_SPEC_GET(DT_PHANDLE(DT_CHOSEN(zephyr_camera), source));
+	uint8_t pid = 0, ver = 0;
+	int bank_rc = i2c_reg_write_byte_dt(&sensor, 0xff, 0x01);
+	int pid_rc = i2c_reg_read_byte_dt(&sensor, 0x0a, &pid);
+	int ver_rc = i2c_reg_read_byte_dt(&sensor, 0x0b, &ver);
+
+	LOG_INF("[PG][CAM] sensor probe: addr 0x%02x bank %d pid %d/0x%02x ver %d/0x%02x",
+		sensor.addr, bank_rc, pid_rc, pid, ver_rc, ver);
+
+	uint8_t reg_pid16[] = {0x30, 0x0a}, reg_ver16[] = {0x30, 0x0b};
+	uint8_t pid16 = 0, ver16 = 0;
+	int pid16_rc = i2c_write_read_dt(&sensor, reg_pid16, sizeof(reg_pid16),
+					 &pid16, 1);
+	int ver16_rc = i2c_write_read_dt(&sensor, reg_ver16, sizeof(reg_ver16),
+					 &ver16, 1);
+
+	LOG_INF("[PG][CAM] sensor 16-bit ID: pid %d/0x%02x ver %d/0x%02x",
+		pid16_rc, pid16, ver16_rc, ver16);
+
+	uint32_t edges[3] = {0};
+	uint32_t prev = sys_read32(GPIO_IN_REG);
+
+	for (int i = 0; i < 500000; i++) {
+		uint32_t now = sys_read32(GPIO_IN_REG);
+		uint32_t changed = now ^ prev;
+
+		edges[0] += (changed >> 6) & 1;  /* VSYNC */
+		edges[1] += (changed >> 7) & 1;  /* HREF */
+		edges[2] += (changed >> 13) & 1; /* PCLK */
+		prev = now;
+	}
+	LOG_INF("[PG][CAM] DVP edges: vsync %u href %u pclk %u",
+		edges[0], edges[1], edges[2]);
+#endif
 	return 0;
 #endif
 }
@@ -115,6 +164,30 @@ int pg_camera_capture(struct pg_frame *out)
 
 	if (rc != 0) {
 		LOG_ERR("[PG][CAM] dequeue timeout/error: %d", rc);
+#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
+		const struct i2c_dt_spec sensor =
+			I2C_DT_SPEC_GET(DT_PHANDLE(DT_CHOSEN(zephyr_camera), source));
+		uint8_t power_reg[] = {0x30, 0x08}, power = 0;
+		int power_rc = i2c_write_read_dt(&sensor, power_reg,
+						 sizeof(power_reg), &power, 1);
+
+		LOG_INF("[PG][CAM] sensor SYS_CTRL0: rc %d value 0x%02x", power_rc,
+			power);
+		if (g_diag_buf) {
+			size_t nonzero = 0, last = 0;
+
+			for (size_t i = 0; i < CAM_BYTES; i++) {
+				if (g_diag_buf->buffer[i] != 0) {
+					nonzero++;
+					last = i;
+				}
+			}
+			LOG_INF("[PG][CAM] DMA buffer %p: %u/%u nonzero, last %u, first %02x %02x %02x %02x",
+				(void *)g_diag_buf->buffer, (unsigned)nonzero, CAM_BYTES,
+				(unsigned)last, g_diag_buf->buffer[0], g_diag_buf->buffer[1],
+				g_diag_buf->buffer[2], g_diag_buf->buffer[3]);
+		}
+#endif
 		return rc;
 	}
 	g_last = buf;

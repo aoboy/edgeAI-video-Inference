@@ -116,13 +116,23 @@ config PG_CAMERA_HEIGHT
 	  Height negotiated with the DVP sensor. Keep the aspect ratio sane
 	  when overriding the default 320x240.
 
+config PG_CAMERA_DIAGNOSTICS
+	bool "Log sensor identity, DVP edges and failed DMA buffers"
+	depends on PG_CAMERA_HW
+	help
+	  Bring-up only: after stream start, read the 8-bit and 16-bit sensor ID
+	  forms and count VSYNC/HREF/PCLK transitions. If dequeue fails, report
+	  how much of the first video buffer DMA actually wrote. This is useful
+	  for distinguishing sensor, DVP signal and DMA-EOF faults; leave it off
+	  in production images.
+
 config PG_PIR_SIM
 	bool "Simulate PIR motion pulses"
 	default y if PG_BACKEND_MOCK && PG_CAMERA_MOCK
 	help
 	  Fires a motion event every PG_PIR_SIM_PERIOD_MS so the pipeline is
 	  observable on native_sim with zero hardware. The camera bring-up image
-	  also uses this to trigger real OV2640 captures without waiting for PIR
+	  also uses this to trigger real DVP captures without waiting for PIR
 	  motion. Do not enable it in production target images.
 
 config PG_PIR_SIM_PERIOD_MS

@@ -43,6 +43,10 @@ BOARD ?= esp32s3_eye/esp32s3/procpu
 BOARD_OVERLAY := $(abspath $(OV_DIR)/goouuu_esp32s3_cam.overlay)
 WIRING_OVERLAY := $(abspath $(OV_DIR)/pg_hardware.overlay)
 HW_OVERLAY := -DEXTRA_DTC_OVERLAY_FILE="$(BOARD_OVERLAY);$(WIRING_OVERLAY)"
+# The connected carrier was identified by its 0x300a/0x300b SCCB ID as an
+# OV5640 (0x56/0x40). Keep sensor selection composable for OV2640 carriers.
+OV5640_SENSOR_OVERLAY := $(abspath $(OV_DIR)/ov5640_template.overlay)
+OV5640_OVERLAY := -DEXTRA_DTC_OVERLAY_FILE="$(BOARD_OVERLAY);$(WIRING_OVERLAY);$(OV5640_SENSOR_OVERLAY)"
 
 FLASH_PORT   ?= /dev/ttyUSB0
 MONITOR_PORT ?= /dev/ttyUSB0
@@ -53,12 +57,15 @@ MONITOR_BAUD ?= 115200
 # args positionally: passing EXTRA_CONF_FILE twice would silently drop one.
 TFLITE_CONF   := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/tflite.conf)
 # Diagnostic variant: same real TFLM backend, synthetic camera + PIR so the
-# embedded model can be exercised while the OV2640 DVP path is blocked.
+# embedded model can be exercised independently of the DVP camera path.
 TFLITE_SIMCAM_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/tflite.conf);$(abspath $(CFG_DIR)/tflite_simcam.conf)"
 EXECU_CONF    := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/executorch.conf)
 MOCK_CONF     := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/mock.conf)
 BRINGUP_CONF  := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/bringup.conf)
 HOST_MOCK_CONF:= -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/host_mock.conf)
+TFLITE_OV5640_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/tflite.conf);$(abspath $(CFG_DIR)/ov5640.conf)"
+BRINGUP_OV5640_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/bringup.conf);$(abspath $(CFG_DIR)/ov5640.conf)"
+TFLITE_OV5640_SIM_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/tflite.conf);$(abspath $(CFG_DIR)/ov5640.conf);$(abspath $(CFG_DIR)/pir_sim.conf)"
 
 WEST   ?= west
 PYTHON ?= python3
@@ -71,8 +78,10 @@ DEMO_TIMEOUT ?= 20
 
 # ---------------------------------------------------------------- targets ----
 .PHONY: help setup deps env-check models export-tflite blob tflite tflite-simcam \
-        executorch mock bringup demo all flash-tflite flash-tflite-simcam \
-        flash-execu flash-mock flash-bringup monitor clean pristine test-host \
+        tflite-ov5640 tflite-ov5640-sim executorch mock bringup bringup-ov5640 \
+        demo all flash-tflite flash-tflite-simcam flash-tflite-ov5640 \
+        flash-tflite-ov5640-sim flash-execu flash-mock \
+        flash-bringup flash-bringup-ov5640 monitor clean pristine test-host \
         export-pte export-pte-smoke execu-host check-esp-nn
 
 help:
@@ -86,17 +95,23 @@ help:
 	@echo
 	@echo "  make tflite         build TFLite-Micro firmware   -> build/tflite"
 	@echo "  make tflite-simcam  TFLM + synthetic camera/PIR   -> build/tflite-simcam"
+	@echo "  make tflite-ov5640  TFLM + fitted OV5640 camera   -> build/tflite-ov5640"
+	@echo "  make tflite-ov5640-sim  real camera/model + simulated PIR trigger"
 	@echo "  make executorch     build ExecuTorch firmware     -> build/executorch"
 	@echo "  make mock           build mock-detector firmware  -> build/mock"
 	@echo "  make bringup        real OV2640 + simulated motion diagnostic image"
+	@echo "  make bringup-ov5640 real OV5640 + simulated motion diagnostic image"
 	@echo "  make all            all three firmware images"
 	@echo "  make demo           console pipeline on PC for DEMO_TIMEOUT s (default $(DEMO_TIMEOUT))"
 	@echo
 	@echo "  make flash-tflite   flash build/tflite via $(FLASH_PORT)"
 	@echo "  make flash-tflite-simcam  flash the TFLM synthetic-input image"
+	@echo "  make flash-tflite-ov5640  flash the TFLM OV5640 image"
+	@echo "  make flash-tflite-ov5640-sim  flash the simulated-trigger real-camera image"
 	@echo "  make flash-execu    flash build/executorch via $(FLASH_PORT)"
 	@echo "  make flash-mock     flash build/mock via $(FLASH_PORT)"
 	@echo "  make flash-bringup  flash camera diagnostic via $(FLASH_PORT)"
+	@echo "  make flash-bringup-ov5640  flash the OV5640 diagnostic image"
 	@echo "  make monitor        $(MONITOR_BAUD) console on $(MONITOR_PORT)"
 	@echo
 	@echo "  make test-host      build+run tests/host (pure core on your PC)"
@@ -157,6 +172,12 @@ tflite: check-esp-nn
 tflite-simcam: check-esp-nn
 	$(call BUILD_CMD,$(BUILD_ROOT)/tflite-simcam,$(TFLITE_SIMCAM_CONF) $(ESP_NN_MODULE) $(HW_OVERLAY))
 
+tflite-ov5640: check-esp-nn
+	$(call BUILD_CMD,$(BUILD_ROOT)/tflite-ov5640,$(TFLITE_OV5640_CONF) $(ESP_NN_MODULE) $(OV5640_OVERLAY))
+
+tflite-ov5640-sim: check-esp-nn
+	$(call BUILD_CMD,$(BUILD_ROOT)/tflite-ov5640-sim,$(TFLITE_OV5640_SIM_CONF) $(ESP_NN_MODULE) $(OV5640_OVERLAY))
+
 executorch:
 	$(call BUILD_CMD,$(BUILD_ROOT)/executorch,$(EXECU_CONF) $(HW_OVERLAY))
 
@@ -165,6 +186,9 @@ mock:
 
 bringup:
 	$(call BUILD_CMD,$(BUILD_ROOT)/bringup,$(BRINGUP_CONF) $(HW_OVERLAY))
+
+bringup-ov5640:
+	$(call BUILD_CMD,$(BUILD_ROOT)/bringup-ov5640,$(BRINGUP_OV5640_CONF) $(OV5640_OVERLAY))
 
 all: tflite executorch mock
 
@@ -197,6 +221,12 @@ flash-tflite:
 flash-tflite-simcam:
 	$(WEST) flash -d $(BUILD_ROOT)/tflite-simcam --esp-device $(FLASH_PORT)
 
+flash-tflite-ov5640:
+	$(WEST) flash -d $(BUILD_ROOT)/tflite-ov5640 --esp-device $(FLASH_PORT)
+
+flash-tflite-ov5640-sim:
+	$(WEST) flash -d $(BUILD_ROOT)/tflite-ov5640-sim --esp-device $(FLASH_PORT)
+
 flash-execu:
 	$(WEST) flash -d $(BUILD_ROOT)/executorch --esp-device $(FLASH_PORT)
 
@@ -205,6 +235,9 @@ flash-mock:
 
 flash-bringup:
 	$(WEST) flash -d $(BUILD_ROOT)/bringup --esp-device $(FLASH_PORT)
+
+flash-bringup-ov5640:
+	$(WEST) flash -d $(BUILD_ROOT)/bringup-ov5640 --esp-device $(FLASH_PORT)
 
 # The GOOUUU console is UART0 behind the CH340 bridge on /dev/ttyUSB0.
 monitor:

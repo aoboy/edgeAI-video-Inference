@@ -77,12 +77,15 @@ else
   "$PYTHON" -m pip install -r "$WORKSPACE/zephyr/scripts/requirements.txt"
 fi
 
-# ---- 3b. ESP-NN module -----------------------------------------------------------
+# ---- 3b. GOOUUU DVP fixes + ESP-NN module ---------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+say "applying reviewed Zephyr DVP patches"
+ZEPHYR_BASE="${WORKSPACE}/zephyr" bash "${SCRIPT_DIR}/apply_zephyr_patches.sh"
+
 # The TFLM image needs the ESP32-S3 int8 SIMD kernels. Zephyr's tflite-micro
 # module does not depend on esp-nn, so the Makefile passes it as an extra
 # Zephyr module (ESP_NN_DIR / ZEPHYR_EXTRA_MODULES). Fetch it at the pinned
 # revision; `make tflite` fails early with a pointer to this script if missing.
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "${SCRIPT_DIR}/fetch_esp_nn.sh" ]; then
   say "fetching ESP-NN module"
   WORKSPACE="${WORKSPACE}" bash "${SCRIPT_DIR}/fetch_esp_nn.sh"
