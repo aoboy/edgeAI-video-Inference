@@ -17,6 +17,12 @@ fi
 for patch in "${PATCH_DIR}"/*.patch; do
 	[ -f "${patch}" ] || continue
 	name="$(basename "${patch}")"
+	if [ "${name}" = "zephyr_esp32_dvp_eof.patch" ] && \
+	   grep -q "GOOUUU: latch XCLK" "${ZEPHYR_BASE}/soc/espressif/common/esp_lcd_cam.c" && \
+	   grep -q "GOOUUU: a completed frame" "${ZEPHYR_BASE}/drivers/video/video_esp32_dvp.c"; then
+		say "already applied ${name}"
+		continue
+	fi
 	if git -C "${ZEPHYR_BASE}" apply --check "${patch}" >/dev/null 2>&1; then
 		git -C "${ZEPHYR_BASE}" apply "${patch}"
 		say "applied ${name}"

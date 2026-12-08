@@ -16,6 +16,7 @@
 #include <errno.h>
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/video.h>
+#include <zephyr/video/video.h>
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/sys_io.h>
@@ -38,8 +39,46 @@ static const struct device *g_cam;
 #endif
 
 static struct video_buffer *g_last;
+
+#if CAM_HAS_DT
+/* Recover from the ESP32 DVP driver's parked-after-starvation state. The
+ * upstream recovery sequence is stop -> drain every buffer back to fifo_in ->
+ * start. A plain stop/start does not restore the driver's buffer accounting. */
+static int pg_camera_restart(void)
+{
+	int rc = video_stream_stop(g_cam, VIDEO_BUF_TYPE_INPUT);
+
+	if (rc != 0) {
+		return rc;
+	}
+	rc = video_driver_flush(g_cam, true);
+	if (rc != 0) {
+		return rc;
+	}
+
+	struct video_buffer *buf;
+	int drained = 0;
+
+	while ((rc = video_dequeue(g_cam, &buf, K_NO_WAIT)) == 0) {
+		rc = video_enqueue(g_cam, buf);
+		if (rc != 0) {
+			return rc;
+		}
+		drained++;
+	}
+	if (rc != -EAGAIN) {
+		return rc;
+	}
+
+	rc = video_stream_start(g_cam, VIDEO_BUF_TYPE_INPUT);
+	LOG_INF("[PG][CAM] stream restarted after dequeue stall (%d buffers)", drained);
+	return rc;
+}
+#endif
+
 #if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
 static struct video_buffer *g_diag_buf;
+static struct video_buffer *g_diag_all[CAM_BUF_COUNT];
 #endif
 static uint16_t g_width, g_height;
 
@@ -73,16 +112,18 @@ int pg_camera_init(void)
 
 	/* Pre-queue the buffer pool so DMA has somewhere to write. */
 	for (int i = 0; i < CAM_BUF_COUNT; i++) {
-		struct video_buffer *buf = video_buffer_alloc(CAM_BYTES, K_FOREVER);
+		struct video_buffer *buf = video_buffer_aligned_alloc(CAM_BYTES, 16,
+								       K_FOREVER);
 
 		if (!buf) {
 			LOG_ERR("[PG][CAM] buffer alloc failed (i=%d)", i);
 			return -ENOMEM;
 		}
 #if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
+		g_diag_all[i] = buf;
+		memset(buf->buffer, 0, CAM_BYTES);
 		if (i == 0) {
 			g_diag_buf = buf;
-			memset(buf->buffer, 0, CAM_BYTES);
 		}
 #endif
 		/* video_buffer_alloc() leaves type at 0; video_enqueue() rejects
@@ -137,6 +178,7 @@ int pg_camera_init(void)
 	}
 	LOG_INF("[PG][CAM] DVP edges: vsync %u href %u pclk %u",
 		edges[0], edges[1], edges[2]);
+
 #endif
 	return 0;
 #endif
@@ -164,15 +206,20 @@ int pg_camera_capture(struct pg_frame *out)
 
 	if (rc != 0) {
 		LOG_ERR("[PG][CAM] dequeue timeout/error: %d", rc);
-#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
-		const struct i2c_dt_spec sensor =
-			I2C_DT_SPEC_GET(DT_PHANDLE(DT_CHOSEN(zephyr_camera), source));
-		uint8_t power_reg[] = {0x30, 0x08}, power = 0;
-		int power_rc = i2c_write_read_dt(&sensor, power_reg,
-						 sizeof(power_reg), &power, 1);
+		int restart_rc = pg_camera_restart();
 
-		LOG_INF("[PG][CAM] sensor SYS_CTRL0: rc %d value 0x%02x", power_rc,
-			power);
+		if (restart_rc == 0) {
+			rc = video_dequeue(g_cam, &buf, K_MSEC(CAM_TIMEOUT_MS));
+			if (rc == 0) {
+				g_last = buf;
+				out->data = buf->buffer;
+				out->size = buf->bytesused;
+				out->width = g_width;
+				out->height = g_height;
+				return 0;
+			}
+		}
+#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
 		if (g_diag_buf) {
 			size_t nonzero = 0, last = 0;
 
@@ -186,6 +233,19 @@ int pg_camera_capture(struct pg_frame *out)
 				(void *)g_diag_buf->buffer, (unsigned)nonzero, CAM_BYTES,
 				(unsigned)last, g_diag_buf->buffer[0], g_diag_buf->buffer[1],
 				g_diag_buf->buffer[2], g_diag_buf->buffer[3]);
+		}
+		for (int b = 0; b < CAM_BUF_COUNT; b++) {
+			size_t last = 0, nonzero = 0;
+
+			for (size_t i = 0; i < CAM_BYTES; i++) {
+				if (g_diag_all[b]->buffer[i] != 0) {
+					nonzero++;
+					last = i;
+				}
+			}
+			LOG_INF("[PG][CAM] buf%d: %u nonzero, last %u, first %02x %02x",
+				b, (unsigned)nonzero, (unsigned)last,
+				g_diag_all[b]->buffer[0], g_diag_all[b]->buffer[1]);
 		}
 #endif
 		return rc;
