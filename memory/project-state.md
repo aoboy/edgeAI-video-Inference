@@ -17,9 +17,9 @@
 - 2026-12-05: the connected sensor is **OV5640** (`0x300a/0x300b = 0x56/0x40`),
   not OV2640. `make bringup-ov5640` captures the first 160x120 frame, and
   `make tflite-ov5640-sim` captures 320x240 then completes real TFLM inference
-  in 5,958 ms (no detections). Only the first frame per boot completes (K18);
-  failed DMA/CAM/sensor restart experiments were reverted. Production keeps
-  the physical PIR and 60 s warm-up.
+  in 5,958 ms (no detections). K18 is resolved by 16-byte-aligned buffers and
+  enqueue re-arm: repeated 160x120 captures and three consecutive real 320x240
+  TFLM inferences pass. Production keeps the physical PIR and 60 s warm-up.
 - 2026-11-27: documented and integrated the existing virtualenvwrapper stacks;
   `make env-check` verifies `zephyr_rtos`, and setup now reuses active West/SDK.
 - 2026-11-27: restored native_sim compilation and corrected shared preprocessing
@@ -78,9 +78,8 @@
   shared x86-64 libraries cannot link into native_sim. Phase 3 item.
 - G3: resolved 2026-11-27 — exact GOOUUU pins wired: AM312 GPIO47, KY-012
   GPIO21; board overlay selects UART0 `/dev/ttyUSB0` and 16 MB flash.
-- G4: the connected OV5640 produces one valid DVP frame per boot (K8), including
-  a real-camera TFLM inference, but the second frame times out (K18). Continuous
-  capture is not yet solved; the original OV2640 driver mismatch is resolved.
+- G4: resolved 2026-12-08 — the connected OV5640 captures continuously, including
+  starvation recovery, and repeated real-camera TFLM inferences pass (K18).
 - G5: resolved 2026-11-27 — target fragments use the installed Zephyr video
   symbols and CPU-cluster board target; both images link.
 
@@ -89,20 +88,17 @@
 - 2026-12-04, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz octal PSRAM:
   preprocess 65 ms, invoke 5856 ms, decode 76 ms. Progression: 14.3 s reference
   kernels/40 MHz PSRAM/DIO → 9.3 s ESP-NN/80 MHz/QIO → 6.7 s internal scratch →
-  5.856 s with int8 LOGISTIC LUT. Production latency with real camera input is
-  not yet measurable (K8).
+  5.856 s with int8 LOGISTIC LUT. Real-camera end-to-end detect is 5,958 ms.
 - 2026-12-05, real OV5640 320x240 frame + TFLM simulated trigger: capture
   153,600 B, end-to-end detect 5,958 ms, no detections in the presented scene.
-  This is one real-camera inference per boot until K18 is fixed.
+- 2026-12-08: three consecutive real-camera inferences at 15/30/45 s (each
+  5,958 ms), plus repeated 160x120 captures and starvation recovery (K18 fixed).
 
 ## Next actions (phase 2 candidates)
 
-1. Fix repeat capture (K18): compare Zephyr's GDMA/LCD_CAM EOF/reload sequence
-   with Espressif's `esp32-camera` implementation or validate the sensor in that
-   reference runtime; do not retry the already-reverted restart experiments.
-2. Reduce the 5.9 s invoke time with a smaller/faster SSD export; preserve the
+1. Reduce the 5.9 s invoke time with a smaller/faster SSD export; preserve the
    validated layout-C/host-parity checks when changing the graph.
-3. JPEG capture → save/stream (phase 2, docs/roadmap.md).
-4. Wi-Fi snapshot push (phase 2).
-5. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
+2. JPEG capture → save/stream (phase 2, docs/roadmap.md).
+3. Wi-Fi snapshot push (phase 2).
+4. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
    export-pte`, and real-image eager-vs-PTE parity (phase 3).

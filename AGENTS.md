@@ -106,7 +106,8 @@ an environment). See `docs/environment.md`.
 7. Hardware is fixed: GOOUUU ESP32-S3-CAM, AM312 GPIO47, KY-012 GPIO21,
    UART0/CH340 `/dev/ttyUSB0`, DVP sensor identified as OV5640 (`0x56/0x40`).
    Preserve the 16 MB board overlay; the stock 4 MB partition table cannot
-   hold the model image. Do not claim repeated captures until K18 is fixed.
+   hold the model image. Video buffers must use
+   `video_buffer_aligned_alloc(..., 16, ...)` or DVP DMA stalls after frame 0.
 
 ## Definition of done for a code change
 

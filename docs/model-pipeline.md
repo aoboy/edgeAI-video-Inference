@@ -77,8 +77,8 @@ real-inference result, not real-time performance; see known-issues K16.
 
 Use `make tflite-simcam` for repeatable real-model diagnostics without camera
 input. `make tflite-ov5640` is the connected-sensor production variant and
-keeps the 60 s PIR warm-up; `make tflite-ov5640-sim` proves the first real
-camera frame and inference (repeat capture remains K18).
+keeps the 60 s PIR warm-up; `make tflite-ov5640-sim` verifies repeated real
+camera frames and inferences (K18 is resolved).
 
 ## Recipe B: ExecuTorch .pte
 

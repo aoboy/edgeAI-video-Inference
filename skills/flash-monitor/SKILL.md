@@ -32,8 +32,8 @@ description: Flash a person-guard image to the GOOUUU ESP32-S3-CAM over the CH34
 `make bringup-ov5640 && make flash-bringup-ov5640` builds a diagnostic image
 with the connected OV5640, mock detector and simulated motion. It exposes I2C
 and GPIO shells plus sensor/DMA diagnostics. Expected boot: PSRAM 8 MB, sensor
-16-bit ID `0x56/0x40`, then one valid frame. Only the first capture completes;
-the second times out (known-issues K18).
+16-bit ID `0x56/0x40`, then repeated valid frames. Buffers must be 16-byte
+aligned; occasional starvation is recovered by enqueue re-arm (K18 resolved).
 
 ## Troubleshooting
 
@@ -41,7 +41,7 @@ the second times out (known-issues K18).
 |---|---|
 | No console at all | wrong port (`/dev/ttyUSB0` vs `/dev/ttyACM0`), wrong baud, or board overlay missing UART0 chosen node |
 | Permission denied on `/dev/ttyUSB0` | add the user to `dialout` and re-login |
-| `[PG][CAM] dequeue timeout` | First frame is proven; repeat capture is the open K18 GDMA/LCD_CAM EOF issue, not an I2C address problem |
+| `[PG][CAM] dequeue timeout` | Recovery should log `stream restarted`; if it persists, inspect DMA buffer alignment and EOF status (K18) |
 | Image does not fit / flash geometry warning | board overlay missing or 16 MB flash-size config missing |
 | `[PG][DET] Invoke failed` | model uses an op absent from the resolver or TFLite_Detection_PostProcess — docs/model-pipeline.md |
 | Motion lines never appear | AM312 OUT must be GPIO47, VCC 3.3 V, common GND — docs/wiring.md |

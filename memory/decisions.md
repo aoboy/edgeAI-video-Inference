@@ -202,3 +202,14 @@ The first 160x120 and 320x240 captures and the first real-camera inference are
 verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
+
+## D-27 (2026-12-08) — K18 root cause is buffer alignment, not camera hardware
+`video_buffer_alloc()` returns 8-byte-aligned buffers in this pool. The first
+16-byte-aligned buffer completed, while the next 8-byte-aligned buffer received
+only 8 bytes and never generated EOF. All DVP video buffers must therefore use
+`video_buffer_aligned_alloc(..., 16, ...)`. The Zephyr DVP patch additionally
+re-arms DMA from `video_esp32_enqueue()` when a late consumer returns a buffer.
+Continuous 160x120 capture, starvation recovery and three consecutive real
+320x240 TFLM inferences are verified. The stop/drain/restart application
+fallback remains for unexpected stalls; the unsuccessful register-level
+restart experiments stay reverted.

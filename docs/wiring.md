@@ -70,8 +70,9 @@ The DVP data/clock pins do not overlap GPIO21 or GPIO47.
 `make bringup-ov5640` verifies the first 160x120 RGB565 frame and enables I2C,
 GPIO and detailed sensor/DMA diagnostics. `make tflite-ov5640-sim` uses the real
 320x240 camera and real TFLM with a simulated PIR trigger and no warm-up;
-production `make tflite-ov5640` keeps the physical PIR and 60 s warm-up. Only
-the first frame per boot currently completes (known-issues K18).
+production `make tflite-ov5640` keeps the physical PIR and 60 s warm-up.
+Repeated 320x240 captures and repeated real TFLM inferences are verified
+(known-issues K18 is resolved).
 
 ## 4. Serial, flashing and console
 

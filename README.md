@@ -88,7 +88,7 @@ make bringup-ov5640
 make flash-bringup-ov5640
 
 # 3c. Real camera + real TFLM with a simulated PIR trigger (no warm-up).
-#     First 320x240 capture + inference is verified; repeat capture is K18.
+#     Repeated 320x240 captures + inferences are verified (K18 resolved).
 make tflite-ov5640-sim
 make flash-tflite-ov5640-sim
 

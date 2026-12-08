@@ -119,12 +119,13 @@ because esptool reports that the SHA256 digest is not appended to this image.
 The application still boots and runs; this warning is distinct from flash write
 verification, which reports `Hash of data verified`.
 
-## K18 — Only the first DVP frame per boot currently completes
-The first OV5640 capture and first real-camera TFLM inference are verified, but
-the next `video_dequeue()` times out with `-EAGAIN` (`-11`). Lightweight DMA
-reload, full DMA reconfiguration, CAM stop/start, LCD_CAM deinit/reinit, sensor
-power stop/start and format reapplication were all tested without a second EOF;
-the unsuccessful restart experiments were reverted. Do not claim continuous
-capture. The next useful work is to compare Zephyr's GDMA/LCD_CAM EOF/reload
-sequence with Espressif's `esp32-camera` driver (or use that driver as a
-reference runtime), rather than trying more polarity or buffer-size variants.
+## K18 — Repeated DVP capture required aligned buffers and enqueue re-arm (resolved 2026-12-08)
+The one-frame stall was caused by **8-byte-aligned video buffers**: the first
+16-byte-aligned buffer completed, but the next 8-byte-aligned buffer received
+only 8 bytes and never produced EOF. The application now uses
+`video_buffer_aligned_alloc(..., 16, ...)`. The Zephyr patch also re-arms DMA
+from `video_esp32_enqueue()` when a late consumer returns a buffer after
+starvation. Verified: continuous 160x120 captures with dropped-frame recovery,
+and three consecutive real 320x240 TFLM inferences at 15/30/45 s (each 5958 ms,
+no detections in the presented scene). `pg_camera_restart()` remains as a
+stop/drain/restart fallback for unexpected dequeue stalls.
