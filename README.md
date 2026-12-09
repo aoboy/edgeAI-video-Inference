@@ -104,7 +104,7 @@ make all             # both, plus the mock image used by CI
 # 3f. Release gate (no board): host tests + demo + every target image
 make check
 
-# 4. Flash + monitor
+# 4. Flash + monitor (flash targets build their image first if needed)
 make flash-tflite    # CH340 on /dev/ttyUSB0
 make monitor         # 115200 8N1; override with MONITOR_PORT=...
 ```

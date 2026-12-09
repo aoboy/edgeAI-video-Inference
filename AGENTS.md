@@ -33,7 +33,7 @@ harness, portable+mock on target).
 | On-device timings | `make bench BENCH_RUNS=3` (needs a trace image + free serial port) |
 | Camera snapshot | `make snapshot` + `make flash-snapshot` + `make fetch-snapshot` (PNG) |
 | Release gate | `make check` (host tests + demo + every target image, no board) |
-| Flash / monitor | `make flash-tflite`, `make flash-tflite-simcam`, `make monitor` (`/dev/ttyUSB0`) |
+| Flash / monitor | `make flash-<image>` (builds it first if `build/` is missing), `make monitor` (`/dev/ttyUSB0`) |
 
 Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace
 layout (`~/zephyrproject`, manifest repo = zephyr v4.5.0, tflite-micro enabled

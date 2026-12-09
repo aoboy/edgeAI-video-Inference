@@ -250,31 +250,34 @@ demo:
 	  fi
 
 # ---- flash / monitor ---------------------------------------------------------
-flash-tflite:
+# Each flash target depends on its image: `make clean` removes build/, so a
+# flash without a build must build first instead of failing with "not a
+# directory". west flash rebuilds incrementally when the tree already exists.
+flash-tflite: tflite
 	$(WEST) flash -d $(BUILD_ROOT)/tflite --esp-device $(FLASH_PORT)
 
-flash-tflite-simcam:
+flash-tflite-simcam: tflite-simcam
 	$(WEST) flash -d $(BUILD_ROOT)/tflite-simcam --esp-device $(FLASH_PORT)
 
-flash-tflite-ov5640:
+flash-tflite-ov5640: tflite-ov5640
 	$(WEST) flash -d $(BUILD_ROOT)/tflite-ov5640 --esp-device $(FLASH_PORT)
 
-flash-tflite-ov5640-sim:
+flash-tflite-ov5640-sim: tflite-ov5640-sim
 	$(WEST) flash -d $(BUILD_ROOT)/tflite-ov5640-sim --esp-device $(FLASH_PORT)
 
-flash-execu:
+flash-execu: executorch
 	$(WEST) flash -d $(BUILD_ROOT)/executorch --esp-device $(FLASH_PORT)
 
-flash-mock:
+flash-mock: mock
 	$(WEST) flash -d $(BUILD_ROOT)/mock --esp-device $(FLASH_PORT)
 
-flash-bringup:
+flash-bringup: bringup
 	$(WEST) flash -d $(BUILD_ROOT)/bringup --esp-device $(FLASH_PORT)
 
-flash-bringup-ov5640:
+flash-bringup-ov5640: bringup-ov5640
 	$(WEST) flash -d $(BUILD_ROOT)/bringup-ov5640 --esp-device $(FLASH_PORT)
 
-flash-snapshot:
+flash-snapshot: snapshot
 	$(WEST) flash -d $(BUILD_ROOT)/snapshot --esp-device $(FLASH_PORT)
 
 # The GOOUUU console is UART0 behind the CH340 bridge on /dev/ttyUSB0.

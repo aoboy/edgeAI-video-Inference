@@ -93,6 +93,9 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09: flash targets now depend on their build, so `make clean` followed
+  by `make flash-<image>` builds instead of failing with "not a directory".
+  The 224 model also shrinks the TFLM arena to 1323152 B (was 2301136 B).
 - 2026-12-09: fixed `make models` short-circuiting when the final .tflite
   exists, which left `make export-tflite` with no source graph after a clean
   checkout; the script now always ensures the frozen graph, and the target
