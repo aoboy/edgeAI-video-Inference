@@ -203,6 +203,15 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-33 (2026-12-09) — capture must discard frames queued during inference
+A 300x300 inference takes ~5 s while the OV5640 streams at ~30 fps, so the
+driver's FIFO fills with frames captured during that window. Dequeuing the
+oldest completed buffer analysed a scene from seconds earlier, which made
+detection look intermittent (a real 0.85 person hit proved the model path was
+fine). pg_camera_capture() now drains all completed frames back into the input
+queue before blocking for the next completion, so analysis sees the trigger
+moment. Logged at debug level (`recycled N stale frame(s)`).
+
 ## D-32 (2026-12-09) — letterbox preprocessing keeps the 4:3 aspect
 The capture is 320x240 but the model input is square; stretching it distorted
 people and cost detections. pg_letterbox_rgb565_to_nhwc_rgb888 scales to fit,

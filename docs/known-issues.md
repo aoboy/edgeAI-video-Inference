@@ -152,6 +152,15 @@ retest the luma was **mean 2 / max 32 of 255** with a person in front: the
 frame was black, so zero detections was correct. Fix lighting/lens first and
 re-check that line; a mean above ~15 is needed for detection.
 
+## K21 — Analyse a fresh frame, not one queued during the last inference
+Inference takes ~5 s, during which the camera keeps filling the buffer FIFO. The
+next capture used to dequeue the oldest completed frame, so it could analyse a
+scene from seconds earlier; detection then looked intermittent even though the
+person was in view at trigger time. `pg_camera_capture()` now drains completed
+frames back to the input queue and waits for the frame that completes after the
+trigger. Verified with a 0.85 person detection on a real frame; stale frames
+were the remaining explanation for misses while the subject stayed still.
+
 ## K20 — Alarm completion must ignore unrelated motion events (fixed 2026-12-09)
 The main loop used a single `pg_events_wait()` for `ALARM_DONE`. If a new PIR
 motion event arrived while the buzzer was active, that event was returned first

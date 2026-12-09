@@ -201,6 +201,23 @@ int pg_camera_capture(struct pg_frame *out)
 		}
 	}
 
+	/* Frames completed while the previous inference ran are stale: analysing
+	 * one reports who was in view seconds ago, which made detection look
+	 * intermittent. Drain them and wait for the first frame completed after
+	 * this trigger. */
+	struct video_buffer *stale;
+	int drained = 0;
+
+	while (video_dequeue(g_cam, &stale, K_NO_WAIT) == 0) {
+		if (video_enqueue(g_cam, stale) != 0) {
+			break;
+		}
+		drained++;
+	}
+	if (drained > 0) {
+		LOG_DBG("[PG][CAM] recycled %d stale frame(s)", drained);
+	}
+
 	struct video_buffer *buf;
 
 	int rc = video_dequeue(g_cam, &buf, K_MSEC(CAM_TIMEOUT_MS));
