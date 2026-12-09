@@ -258,6 +258,9 @@ int pg_camera_capture(struct pg_frame *out)
 		static const char shades[] = " .:-=+*#%@";
 
 		preview_done = true;
+		uint32_t lum_sum = 0, lum_max = 0;
+		int samples = 0;
+
 		for (int y = 0; y < 40; y++) {
 			char line[61];
 
@@ -269,11 +272,17 @@ int pg_camera_capture(struct pg_frame *out)
 				unsigned b = pixel & 0x1f;
 				unsigned lum = (r * 8 * 77 + g * 4 * 150 + b * 8 * 29) >> 8;
 
+				lum_sum += lum;
+				lum_max = MAX(lum_max, lum);
+				samples++;
 				line[x] = shades[lum * 9 / 255];
 			}
 			line[60] = '\0';
 			LOG_INF("[PG][CAM] %s", line);
 		}
+		LOG_INF("[PG][CAM] frame luma: mean %u max %u (0-255); a mean below "
+			"~15 means the scene is too dark to detect",
+			(unsigned)(lum_sum / (uint32_t)samples), (unsigned)lum_max);
 	}
 #endif
 	g_last = buf;

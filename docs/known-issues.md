@@ -146,8 +146,11 @@ above 60%. On 2026-12-09 the production PIR triggered correctly and real camera
 frames completed, but the model reported no detections and the ASCII frame
 preview was completely black, so no alarm was correct. Remove the lens cap,
 illuminate the scene and point the camera at the person before changing the
-alarm code. `tflite-ov5640-sim` now logs the best person score and a one-shot
-ASCII frame preview to distinguish black/unusable frames from threshold issues.
+alarm code. `tflite-ov5640-sim` logs the best person score, a one-shot ASCII
+frame preview and a numeric `frame luma: mean/max` line. In the 2026-12-09
+retest the luma was **mean 2 / max 32 of 255** with a person in front: the
+frame was black, so zero detections was correct. Fix lighting/lens first and
+re-check that line; a mean above ~15 is needed for detection.
 
 ## K20 — Alarm completion must ignore unrelated motion events (fixed 2026-12-09)
 The main loop used a single `pg_events_wait()` for `ALARM_DONE`. If a new PIR
