@@ -77,6 +77,11 @@ EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 # are accepted by GNU timeout (for example DEMO_TIMEOUT=2.5).
 DEMO_TIMEOUT ?= 20
 
+# Model input size. 224 cuts ~44% of the inference time (2908 ms vs 5182 ms
+# measured) at a modest accuracy cost; 300 is the original SSD-MobileNet size.
+# The firmware reads the size from the model, so only the export changes.
+INPUT_SIZE ?= 224
+
 # On-device benchmark: number of completed inferences to capture and how long
 # to wait for the next console line before giving up.
 BENCH_RUNS ?= 3
@@ -101,7 +106,7 @@ help:
 	@echo "  make env-check      inspect the active Python/Zephyr build environment"
 	@echo "  make setup          fresh-machine setup (reuses active west + installed SDK)"
 	@echo "  make models         download the pinned TF1 SSD graph (sha256-checked)"
-	@echo "  make export-tflite  export model A with full-integer quantization"
+	@echo "  make export-tflite  export model A (INPUT_SIZE=$(INPUT_SIZE)) with full-integer quantization"
 	@echo "  make blob           embed current model blobs as C arrays (tools/blobify.py)"
 	@echo
 	@echo "  make tflite         build TFLite-Micro firmware   -> build/tflite"
@@ -161,6 +166,7 @@ models:
 export-tflite:
 	$(TFLITE_PYTHON) $(PROJECT_ROOT)/tools/export_tflite_int8.py \
 	  --frozen-graph $(MODELS_DIR)/ssd_mobilenet_v1_coco_2018_01_28/frozen_inference_graph.pb \
+	  --input-size $(INPUT_SIZE) \
 	  --output $(MODELS_DIR)/voc6_ssd_int8.tflite
 
 blob:

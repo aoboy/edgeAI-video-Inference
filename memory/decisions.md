@@ -203,6 +203,19 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-30 (2026-12-09) — default model input is 224x224, anchors regenerated
+The SSD anchors are a meshgrid expression baked for 300x300, so a smaller input
+is not a converter flag. tools/export_tflite_int8.py now ports TF's
+MultipleGridAnchorGenerator, replaces the anchor tensor with a constant and
+rewrites the six predictor reshape constants. The port reproduces the graph's
+own 1917 300x300 anchors to 4e-5, which validates it; at 224 the grids are
+14/7/4/2/1/1 with 1014 anchors. Measured: 592 vs 1099 MMAC, invoke 2908 vs
+5182 ms, preprocess 37 vs 65 ms, total detect 2953 vs 5252 ms. Host person
+scores 0.84->0.76 (Grace Hopper) and 0.82->0.81 (image2); boxes can move
+because a different anchor wins, which is acceptable while the alarm is
+score-based. Makefile default is INPUT_SIZE=224; INPUT_SIZE=300 keeps the
+previous behaviour for small/distant subjects.
+
 ## D-29 (2026-12-09) — enable ESP-NN fast requantization (not bit-exact)
 CONFIG_ESP_NN_SKIP_NUDGE compiles the ESP32-S3 multiply-by-quantized-mult
 routine with SKIP_NUDGE, which the vendored module documents as ~20% faster

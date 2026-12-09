@@ -85,10 +85,17 @@
 
 ## Benchmarks
 
+- 2026-12-09, 224x224 input + class pruning + fast requantization, GOOUUU TFLM
+  simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess **37 ms**, invoke
+  **2908 ms**, decode 3–13 ms, total detect **2953 ms**; 592 MMAC; flash
+  5.999 MB. Host person 0.84->0.76, 0.82->0.81.
 - 2026-12-09, class-pruned model + ESP-NN fast requantization, GOOUUU TFLM
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09: model input reduced to 224x224 via regenerated anchors +
+  predictor shapes: **invoke 2908 ms** (was 5182), preprocess 37 ms, total
+  detect 2953 ms, 592 MMAC. Host person 0.84->0.76 / 0.82->0.81.
 - 2026-12-09: added the RGB565 snapshot path (`make snapshot` /
   `flash-snapshot` / `fetch-snapshot`): 160x120 frame dumped with offsets,
   converted to snapshot.png. The vendored Zephyr OV5640 driver has no JPEG

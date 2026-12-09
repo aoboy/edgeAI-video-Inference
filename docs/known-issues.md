@@ -106,8 +106,9 @@ descriptor default fails at stream start; target and bring-up configs set
 The reference TFLM kernels need more than 10 minutes for the original graph.
 ESP-NN SIMD, QIO flash, 80 MHz PSRAM, a 48 KiB internal-SRAM preferred scratch,
 the int8 LOGISTIC LUT, class-head pruning and ESP-NN fast requantization
-reduce the measured invoke to **5187 ms** (plus 65 ms preprocess and 5–15 ms
-decode) at 240 MHz, 1099 MMAC.
+reduce the measured invoke to **2908 ms** (plus 37 ms preprocess and 3–13 ms
+decode) at 240 MHz with the 224x224 input (592 MMAC). At 300x300 it was
+5187 ms / 1099 MMAC.
 TFLM's stock int8 LOGISTIC alone took 885 ms; the LUT is bit-exact because
 Prepare evaluates the reference kernel for all 256 input bytes. Pruning the
 class heads to VOC-6 cut ~0.5 s of decode/class-head work and 1.3 MB of flash
@@ -116,8 +117,9 @@ only 13 ms better and was reverted. Per-op profiling still shows expensive
 large convolutions, including the 3x3 256-to-512 backbone layer (~960 ms).
 `CONFIG_ESP_NN_SKIP_NUDGE` trades bit-exactness for a documented ~20% faster
 requantization; device scores were unchanged on the synthetic and real scenes.
-Treat ~5.19 s as the current functional baseline; a smaller input or narrower
-backbone is the next meaningful latency lever.
+Treat ~2.9 s as the current functional baseline. A narrower backbone is the
+next meaningful lever; 192x192 is also possible (`INPUT_SIZE=192`) at a
+further accuracy cost.
 
 ## K17 — ROM SHA-256 warning is expected for the current esptool image
 The ROM loader prints `SHA-256 comparison failed ... Attempting to boot anyway`

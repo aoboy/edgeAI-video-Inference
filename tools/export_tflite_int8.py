@@ -17,7 +17,69 @@ import tensorflow as tf
 
 INPUT_NAME = "normalized_input_image_tensor"
 OUTPUT_NAMES = ("Postprocessor/Decode/transpose_1", "Postprocessor/Slice")
-INPUT_SHAPE = (1, 300, 300, 3)
+BASE_SIZE = 300
+
+# SSD anchor parameters from the graph's pipeline.config.
+MIN_SCALE = np.float32(0.2)
+MAX_SCALE = np.float32(0.95)
+ASPECT_RATIOS = [np.float32(v) for v in (1.0, 2.0, 0.5, 3.0, 1.0 / 3.0)]
+NUM_LAYERS = 6
+
+
+def _layer_specs():
+    """Port of MultipleGridAnchorGenerator.create_ssd_anchors()."""
+    scales = [MIN_SCALE + (MAX_SCALE - MIN_SCALE) * np.float32(i) /
+              np.float32(NUM_LAYERS - 1) for i in range(NUM_LAYERS)] + \
+             [np.float32(1.0)]
+    specs = []
+    for layer in range(NUM_LAYERS):
+        scale, scale_next = scales[layer], scales[layer + 1]
+        if layer == 0:  # reduce_boxes_in_lowest_layer
+            specs.append(([np.float32(0.1), scale, scale],
+                          [np.float32(1.0), np.float32(2.0), np.float32(0.5)]))
+        else:
+            specs.append(([scale] * len(ASPECT_RATIOS) +
+                          [np.sqrt(scale * scale_next)],
+                          list(ASPECT_RATIOS) + [np.float32(1.0)]))
+    return specs
+
+
+def _grids_for_input(size):
+    """Feature-map sizes for ssd_mobilenet_v1 at a square input."""
+    h16 = (size + 15) // 16
+    h32 = (size + 31) // 32
+    grids = [(h16, h16), (h32, h32)]
+    h = h32
+    for _ in range(4):
+        h = (h + 1) // 2
+        grids.append((h, h))
+    return grids
+
+
+def _anchors_for_grids(grids):
+    """Normalized SSD anchors; validated against the 300x300 graph constant."""
+    out = []
+    for (gh, gw), (scales, ratios) in zip(grids, _layer_specs()):
+        scales = np.asarray(scales, dtype=np.float32)
+        ratios = np.asarray(ratios, dtype=np.float32)
+        heights = scales / np.sqrt(ratios)
+        widths = scales * np.sqrt(ratios)
+        stride_y, stride_x = np.float32(1.0) / gh, np.float32(1.0) / gw
+        off_y = np.float32(0.5) * stride_y
+        off_x = np.float32(0.5) * stride_x
+        cy = np.arange(gh, dtype=np.float32) * stride_y + off_y
+        cx = np.arange(gw, dtype=np.float32) * stride_x + off_x
+
+        # TF order: height, then width, then box spec fastest.
+        cy_g = np.repeat(cy, gw * len(scales))
+        cx_g = np.tile(np.repeat(cx, len(scales)), gh)
+        h_g = np.tile(heights, gh * gw)
+        w_g = np.tile(widths, gh * gw)
+        out.append(np.stack([cy_g - np.float32(0.5) * h_g,
+                             cx_g - np.float32(0.5) * w_g,
+                             cy_g + np.float32(0.5) * h_g,
+                             cx_g + np.float32(0.5) * w_g], axis=1))
+    return np.concatenate(out, axis=0)
 
 # COCO labelmap ids kept in the class heads, in output-column order. The graph
 # keeps 91 raw columns per anchor (background + 90 classes); 0 is retained so
@@ -76,10 +138,67 @@ def prune_classes(graph_def: tf.compat.v1.GraphDef) -> None:
     print(f"pruned class tensors: {tensors} -> {n_keep - 1} output classes")
 
 
-def prune_graph(frozen_graph: Path) -> tf.compat.v1.GraphDef:
+BASE_CELLS = [h * w * (3 if i == 0 else 6)
+              for i, (h, w) in enumerate(_grids_for_input(BASE_SIZE))]
+
+
+def _const_array(node: tf.compat.v1.NodeDef) -> np.ndarray:
+    return tf.make_ndarray(node.attr["value"].tensor)
+
+
+def resize_graph(graph_def: tf.compat.v1.GraphDef, size: int) -> None:
+    """Regenerate anchors and per-layer predictor shapes for a new input size.
+
+    The graph's anchors are a meshgrid expression baked for 300x300. Replacing
+    the anchor tensor with a constant (validated against the 300x300 values)
+    and rewriting the six predictor reshape constants is enough, because every
+    convolution in the graph is shape-agnostic.
+    """
+    grids = _grids_for_input(size)
+    # The predictor reshape dimension is cells * anchors-per-cell (3 on the
+    # lowest layer, 6 elsewhere), matching the anchor counts.
+    cells = [h * w * (3 if i == 0 else 6) for i, (h, w) in enumerate(grids)]
+    anchors = _anchors_for_grids(grids).astype(np.float32)
+    by_name = {node.name: node for node in graph_def.node}
+
+    reshape = by_name.get("Postprocessor/Reshape")
+    if reshape is None:
+        raise ValueError("Postprocessor/Reshape missing; unexpected graph")
+
+    anchor_const = tf.compat.v1.NodeDef()
+    anchor_const.name = "ssd_anchors_const"
+    anchor_const.op = "Const"
+    anchor_const.attr["dtype"].type = tf.float32.as_datatype_enum
+    anchor_const.attr["value"].tensor.CopyFrom(tf.make_tensor_proto(anchors))
+    graph_def.node.extend([anchor_const])
+    reshape.input[0] = anchor_const.name
+
+    patched = 0
+    for layer, (old, new) in enumerate(zip(BASE_CELLS, cells)):
+        for suffix in ("stack/1", "stack_1/1"):
+            name = f"BoxPredictor_{layer}/{suffix}"
+            node = by_name.get(name)
+            if node is None or node.op != "Const":
+                raise ValueError(f"{name} missing; unexpected graph")
+            array = _const_array(node)
+            node.attr["value"].tensor.CopyFrom(
+                tf.make_tensor_proto(np.full(array.shape, new,
+                                             dtype=array.dtype)))
+            if old != new:
+                patched += 1
+
+    old_anchors = sum(BASE_CELLS)
+    print(f"resized to {size}x{size}: {len(anchors)} anchors "
+          f"(was {old_anchors}), {patched} layer shapes")
+
+
+def prune_graph(frozen_graph: Path,
+                input_size: int = BASE_SIZE) -> tf.compat.v1.GraphDef:
     graph_def = tf.compat.v1.GraphDef()
     graph_def.ParseFromString(frozen_graph.read_bytes())
     prune_classes(graph_def)
+    if input_size != BASE_SIZE:
+        resize_graph(graph_def, input_size)
 
     # Rewire the normalized input to a fresh placeholder, then discard the
     # preprocessing and NMS branches by extracting only the two raw outputs.
@@ -87,7 +206,7 @@ def prune_graph(frozen_graph: Path) -> tf.compat.v1.GraphDef:
     placeholder.name = INPUT_NAME
     placeholder.op = "Placeholder"
     placeholder.attr["dtype"].type = tf.float32.as_datatype_enum
-    for dim in INPUT_SHAPE:
+    for dim in (1, input_size, input_size, 3):
         placeholder.attr["shape"].shape.dim.add().size = dim
 
     replaced = 0
@@ -107,8 +226,10 @@ def prune_graph(frozen_graph: Path) -> tf.compat.v1.GraphDef:
     return graph_def
 
 
-def export(frozen_graph: Path, output: Path, samples: int) -> None:
-    graph_def = prune_graph(frozen_graph)
+def export(frozen_graph: Path, output: Path, samples: int,
+           input_size: int = BASE_SIZE) -> None:
+    graph_def = prune_graph(frozen_graph, input_size)
+    input_shape = (1, input_size, input_size, 3)
 
     def model_fn(image):
         tf.import_graph_def(
@@ -120,7 +241,7 @@ def export(frozen_graph: Path, output: Path, samples: int) -> None:
         )
 
     wrapped = tf.compat.v1.wrap_function(
-        model_fn, [tf.TensorSpec(INPUT_SHAPE, tf.float32)]
+        model_fn, [tf.TensorSpec(input_shape, tf.float32)]
     )
     converter = tf.lite.TFLiteConverter.from_concrete_functions(
         [wrapped], wrapped
@@ -131,7 +252,7 @@ def export(frozen_graph: Path, output: Path, samples: int) -> None:
         # Deterministic calibration matching the validated model-A export.
         rng = np.random.default_rng(0)
         for _ in range(samples):
-            image = rng.integers(0, 256, INPUT_SHAPE, dtype=np.uint8)
+            image = rng.integers(0, 256, input_shape, dtype=np.uint8)
             yield [image.astype(np.float32) / 128.0 - 1.0]
 
     converter.representative_dataset = representative_dataset
@@ -151,10 +272,14 @@ def main() -> None:
     parser.add_argument("--frozen-graph", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=32)
+    parser.add_argument("--input-size", type=int, default=BASE_SIZE,
+                        help="square model input; 300 is the validated default")
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("--samples must be positive")
-    export(args.frozen_graph, args.output, args.samples)
+    if args.input_size < 32 or args.input_size % 32:
+        parser.error("--input-size must be a multiple of 32")
+    export(args.frozen_graph, args.output, args.samples, args.input_size)
 
 
 if __name__ == "__main__":

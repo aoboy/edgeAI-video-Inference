@@ -35,7 +35,7 @@ file is the agent-visible scoreboard; compare before/after any optimization PR.
 - capture ≤ 150 ms (RGB565 320x240)
 - inference ≤ 500 ms (SSD 300x300 int8, target), ≤ 900 ms acceptable on host
 - end-to-end motion→alarm ≤ 700 ms
-- If inference exceeds target: a smaller input needs the TF1 object-detection
-  API to regenerate the frozen graph (the 300x300 anchors are baked in), not
-  just a converter flag — see docs/model-pipeline.md §"smaller inputs".
+- Inference is ~2.9 s at `INPUT_SIZE=224` and ~5.2 s at 300. `--input-size`
+  regenerates anchors and predictor shapes; keep 300 when small subjects
+  matter. See docs/model-pipeline.md §"smaller inputs".
   Measure every change with `make bench` before keeping it.

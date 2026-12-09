@@ -42,20 +42,21 @@ The resulting `models/voc6_ssd_int8.tflite` contract is:
 
 | Property | Value |
 |---|---|
-| Size / SHA-256 | 6,003,288 B / `1192d21a5e4b48f1d7a03b31b6c9d4edee74c7168b25ddbc9ee81c589835f8a1` |
-| Input | uint8 NHWC `[1,300,300,3]`, scale `1/128`, zero point `128` |
-| Boxes | float32 `[1917,4]` |
-| Scores | float32 `[1,1917,6]`, background column removed |
+| Size / SHA-256 | 5,999,472 B / `f985c4f7ac4add627ca9f58c27dc241e6b55148144aa3fbdaf552f1c8524f94c` |
+| Input | uint8 NHWC `[1,224,224,3]`, scale `1/128`, zero point `128` |
+| Boxes | float32 `[1014,4]` |
+| Scores | float32 `[1,1014,6]`, background column removed |
 | Score columns | person, bicycle, car, cat, dog, bottle (`0,1,2,16,17,43`) |
 | Person class | score column 0 |
 | Decoder | firmware layout C, threshold + top-k; no baked-in NMS |
-| Compute | 34 convolutions, approximately 1.099 GMAC |
+| Compute | 34 convolutions, approximately 0.592 GMAC |
 
 Reproduce the download and export with the existing task-specific environment:
 
 ```bash
 make models
-make export-tflite   # uses ~/.virtualenvs/tensorflow/bin/python
+make export-tflite   # INPUT_SIZE=224 (default); INPUT_SIZE=300 reproduces the
+                     # earlier 300x300 model
 make blob && make tflite
 ```
 
@@ -63,6 +64,14 @@ The generated blob is never hand-edited. Host int8/float comparisons passed on
 Grace Hopper
 (`0.7891/0.7776` person), `image2.jpg` (`0.8750/0.8738` person), and
 `image1.jpg` (`0.9375` dog, `0.1719/0.1663` person).
+
+`--input-size` regenerates the SSD anchors and predictor reshape constants,
+not just the input tensor: the anchors are a meshgrid expression baked for
+300x300. The NumPy port of TF's `MultipleGridAnchorGenerator` reproduces the
+graph's own 1917 anchors to 4e-5, which is what makes a different size
+trustworthy. At 224 the feature maps are 14/7/4/2/1/1 and the model has 1014
+anchors; host scores on the test images were 0.84 -> 0.76 (Grace Hopper) and
+0.82 -> 0.81 (image2) person. Keep 300 when tiny/distant subjects matter.
 
 Class pruning is part of the exporter, not a manual step: `prune_classes()`
 slices every class head to background plus the six VOC-6 classes and rewrites
@@ -80,8 +89,9 @@ convolution/depthwise SIMD kernels; see `env/fetch_esp_nn.sh`.
 ### Measured on-device latency
 
 GOOUUU at 240 MHz, QIO flash and 80 MHz octal PSRAM, `make tflite-simcam`:
-**65 ms preprocess + 5187 ms invoke + 5–15 ms decode** with the class-pruned
-model and ESP-NN fast requantization (5856 + 76 ms before either change). The scene's best person score is
+**37 ms preprocess + 2908 ms invoke + 3–13 ms decode** with the 224x224 input,
+class pruning and ESP-NN fast requantization (at 300x300: 65 + 5182 ms, and
+5856 + 76 ms before pruning). The scene's best person score is
 0.035/0.031, unchanged by pruning. The LOGISTIC LUT removed about 0.84 s, class pruning about 0.5 s and
 `CONFIG_ESP_NN_SKIP_NUDGE` about 0.16 s while preserving scores. This is a functional
 real-inference result, not real-time performance; see known-issues K16.

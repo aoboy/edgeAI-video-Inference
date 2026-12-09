@@ -448,6 +448,13 @@ int tflite_detect(const uint16_t *rgb565, int width, int height,
 	/* Resize capture frame into the model's input geometry. */
 	int mw = input->dims->size == 4 ? (int)input->dims->data[2] : kModelInputW;
 	int mh = input->dims->size == 4 ? (int)input->dims->data[1] : kModelInputH;
+
+	if ((size_t)mw * (size_t)mh * kModelChannels > sizeof(g_rgb888)) {
+		LOG_ERR("[PG][DET] model input %dx%d exceeds the %u B RGB888 buffer; "
+			"export a smaller input or raise kModelInputW", mw, mh,
+			(unsigned)sizeof(g_rgb888));
+		return -ENOTSUP;
+	}
 #if defined(CONFIG_PG_TFLM_TRACE_SCORES)
 	uint32_t t_pre = k_uptime_get_32();
 #endif
