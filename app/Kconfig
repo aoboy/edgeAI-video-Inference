@@ -116,6 +116,24 @@ config PG_CAMERA_HEIGHT
 	  Height negotiated with the DVP sensor. Keep the aspect ratio sane
 	  when overriding the default 320x240.
 
+config PG_SNAPSHOT_MODE
+	bool "Dump captured RGB565 frames to the console instead of detecting"
+	depends on PG_CAMERA_HW
+	help
+	  On each motion event, print the raw RGB565 frame as hex between
+	  begin/end lines. tools/fetch_snapshot.py converts it to a PNG, which
+	  makes it possible to see exactly what the camera sees. Detection is
+	  skipped in this mode.
+
+config PG_SNAPSHOT_MAX
+	int "Maximum snapshots dumped per boot"
+	default 1
+	range 1 100
+	depends on PG_SNAPSHOT_MODE
+	help
+	  Each snapshot costs seconds of console time; stop dumping after this
+	  many. Motion still wakes the pipeline, it just stops printing.
+
 config PG_CAMERA_DIAGNOSTICS
 	bool "Log sensor identity, DVP edges and failed DMA buffers"
 	depends on PG_CAMERA_HW

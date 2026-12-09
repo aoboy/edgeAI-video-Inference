@@ -89,6 +89,11 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09: added the RGB565 snapshot path (`make snapshot` /
+  `flash-snapshot` / `fetch-snapshot`): 160x120 frame dumped with offsets,
+  converted to snapshot.png. The vendored Zephyr OV5640 driver has no JPEG
+  support, so JPEG was dropped in favour of a raw-dump + host-convert design;
+  the log pipeline drops messages under the burst, hence printk + offsets.
 - 2026-12-09: added `make check`, the automated Definition-of-Done gate: host
   suites, bounded demo, and all four target images, failing on the first
   error. Verified green in one run.

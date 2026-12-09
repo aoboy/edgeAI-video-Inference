@@ -26,6 +26,44 @@ LOG_MODULE_REGISTER(person_guard, CONFIG_LOG_DEFAULT_LEVEL);
 #define PG_VERSION "0.1.0"
 #define STATS_HEARTBEAT_MS 30000
 
+#if defined(CONFIG_PG_SNAPSHOT_MODE)
+/* Snapshot mode: print the raw RGB565 frame between begin/end markers so
+ * tools/fetch_snapshot.py can convert it to a PNG. Detection is skipped. */
+static int g_snapshots;
+
+static void snapshot_hex_line(size_t offset, const uint8_t *data, size_t len)
+{
+	static const char hex[] = "0123456789abcdef";
+	char line[2 * 48 + 1];
+
+	for (size_t i = 0; i < len; i++) {
+		line[2 * i] = hex[data[i] >> 4];
+		line[2 * i + 1] = hex[data[i] & 0x0f];
+	}
+	line[2 * len] = '\0';
+	/* printk, not LOG: the log pipeline drops messages under a 90 KB burst.
+	 * The offset lets the host detect and report any gap. */
+	printk("[PG][CAM] %04x %s\n", (unsigned)offset, line);
+}
+
+static void snapshot_dump(const struct pg_frame *frame)
+{
+	if (g_snapshots >= CONFIG_PG_SNAPSHOT_MAX) {
+		return;
+	}
+
+	const uint8_t *data = (const uint8_t *)frame->data;
+
+	LOG_INF("[PG][CAM] snapshot begin %u %ux%u rgb565", (unsigned)frame->size,
+		frame->width, frame->height);
+	for (size_t off = 0; off < frame->size; off += 48) {
+		snapshot_hex_line(off, data + off, MIN(frame->size - off, 48u));
+	}
+	LOG_INF("[PG][CAM] snapshot end");
+	g_snapshots++;
+}
+#endif
+
 /* Backend registration: exactly one per build (Kconfig choice). */
 #if defined(CONFIG_PG_BACKEND_TFLITE)
 extern const struct pg_detector_api *pg_backend_tflite_api(void);
@@ -155,6 +193,11 @@ int main(void)
 		g_pg_stats.frames_captured++;
 		LOG_INF("[PG][CAM] frame ok: %u B, %ux%u, %u ms",
 			(unsigned)frame.size, frame.width, frame.height, cap_ms);
+
+#if defined(CONFIG_PG_SNAPSHOT_MODE)
+		snapshot_dump(&frame);
+		continue;
+#endif
 
 		/* ---- detect ---- */
 		t0 = k_uptime_get_32();

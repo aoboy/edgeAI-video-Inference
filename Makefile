@@ -66,6 +66,7 @@ HOST_MOCK_CONF:= -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/host_mock.conf)
 TFLITE_OV5640_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/tflite.conf);$(abspath $(CFG_DIR)/ov5640.conf)"
 BRINGUP_OV5640_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/bringup.conf);$(abspath $(CFG_DIR)/ov5640.conf)"
 TFLITE_OV5640_SIM_CONF := -DEXTRA_CONF_FILE="$(abspath $(CFG_DIR)/tflite.conf);$(abspath $(CFG_DIR)/ov5640.conf);$(abspath $(CFG_DIR)/pir_sim.conf)"
+SNAPSHOT_CONF := -DEXTRA_CONF_FILE=$(abspath $(CFG_DIR)/snapshot.conf)
 
 WEST   ?= west
 PYTHON ?= python3
@@ -90,8 +91,9 @@ CHECK_DEMO_TIMEOUT ?= 10
         tflite-ov5640 tflite-ov5640-sim executorch mock bringup bringup-ov5640 \
         demo all flash-tflite flash-tflite-simcam flash-tflite-ov5640 \
         flash-tflite-ov5640-sim flash-execu flash-mock \
-        flash-bringup flash-bringup-ov5640 monitor bench clean pristine \
-        test-host check export-pte export-pte-smoke execu-host check-esp-nn
+        flash-bringup flash-bringup-ov5640 snapshot fetch-snapshot monitor \
+        bench clean pristine test-host check export-pte export-pte-smoke \
+        execu-host check-esp-nn
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
@@ -110,6 +112,8 @@ help:
 	@echo "  make mock           build mock-detector firmware  -> build/mock"
 	@echo "  make bringup        real OV2640 + simulated motion diagnostic image"
 	@echo "  make bringup-ov5640 real OV5640 + simulated motion diagnostic image"
+	@echo "  make snapshot       OV5640 raw-frame snapshot image (PNG via UART)"
+	@echo "  make fetch-snapshot capture one frame and write snapshot.png"
 	@echo "  make all            all three firmware images"
 	@echo "  make demo           console pipeline on PC for DEMO_TIMEOUT s (default $(DEMO_TIMEOUT))"
 	@echo
@@ -201,6 +205,13 @@ bringup:
 bringup-ov5640:
 	$(call BUILD_CMD,$(BUILD_ROOT)/bringup-ov5640,$(BRINGUP_OV5640_CONF) $(OV5640_OVERLAY))
 
+snapshot:
+	$(call BUILD_CMD,$(BUILD_ROOT)/snapshot,$(SNAPSHOT_CONF) $(OV5640_OVERLAY))
+
+fetch-snapshot:
+	$(PYTHON) $(PROJECT_ROOT)/tools/fetch_snapshot.py --port $(MONITOR_PORT) \
+	  --out $(PROJECT_ROOT)/snapshot.png
+
 all: tflite executorch mock
 
 # Console demo without hardware: mock detector + synthetic frames + simulated
@@ -250,6 +261,9 @@ flash-bringup:
 flash-bringup-ov5640:
 	$(WEST) flash -d $(BUILD_ROOT)/bringup-ov5640 --esp-device $(FLASH_PORT)
 
+flash-snapshot:
+	$(WEST) flash -d $(BUILD_ROOT)/snapshot --esp-device $(FLASH_PORT)
+
 # The GOOUUU console is UART0 behind the CH340 bridge on /dev/ttyUSB0.
 monitor:
 	@test -e "$(MONITOR_PORT)" || { \
@@ -285,8 +299,9 @@ check: test-host
 	@$(MAKE) --no-print-directory tflite
 	@$(MAKE) --no-print-directory tflite-ov5640
 	@$(MAKE) --no-print-directory tflite-simcam
+	@$(MAKE) --no-print-directory snapshot
 	@$(MAKE) --no-print-directory executorch
-	@echo "[check] PASS: host tests, demo, tflite, tflite-ov5640, tflite-simcam, executorch"
+	@echo "[check] PASS: host tests, demo, tflite, tflite-ov5640, tflite-simcam, snapshot, executorch"
 
 export-pte:
 	$(EXECUTORCH_PYTHON) $(PROJECT_ROOT)/tools/export_executorch.py \

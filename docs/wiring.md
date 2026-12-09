@@ -65,6 +65,14 @@ camera carrier circuitry.
 
 The DVP data/clock pins do not overlap GPIO21 or GPIO47.
 
+### Snapshot: see what the camera sees
+
+`make snapshot`, `make flash-snapshot`, then `make fetch-snapshot` captures one
+160x120 RGB565 frame, prints it hex over UART0 (with per-line offsets) and
+converts it to `snapshot.png`. It needs no model and no detector, and prints
+immediately after boot. Use it to check lens, focus, exposure and framing when
+detection is quiet.
+
 ### Capture validation
 
 `make bringup-ov5640` verifies the first 160x120 RGB565 frame and enables I2C,

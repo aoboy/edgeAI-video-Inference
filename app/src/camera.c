@@ -141,7 +141,8 @@ int pg_camera_init(void)
 		LOG_ERR("[PG][CAM] stream_start failed: %d", rc);
 		return rc;
 	}
-	LOG_INF("[PG][CAM] hw camera ready: %dx%d RGB565, %d buffers", g_width, g_height, CAM_BUF_COUNT);
+	LOG_INF("[PG][CAM] hw camera ready: %dx%d RGB565, %d buffers", g_width, g_height,
+		CAM_BUF_COUNT);
 #if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
 	/* Bring-up only: re-read the OV2640 identity after XCLK is running. */
 	const struct i2c_dt_spec sensor =

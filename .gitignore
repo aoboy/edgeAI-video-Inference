@@ -9,6 +9,10 @@
 *.pte
 *.tar.gz
 
+# Generated snapshot artifacts
+/snapshot.png
+/snapshot.ppm
+
 # Local tooling and configuration
 /.vscode/
 /.graphify/

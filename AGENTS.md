@@ -31,6 +31,7 @@ harness, portable+mock on target).
 | Run console demo, no hardware | `make demo` (native_sim, `DEMO_TIMEOUT=20`, Ctrl-C stops) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
 | On-device timings | `make bench BENCH_RUNS=3` (needs a trace image + free serial port) |
+| Camera snapshot | `make snapshot` + `make flash-snapshot` + `make fetch-snapshot` (PNG) |
 | Release gate | `make check` (host tests + demo + every target image, no board) |
 | Flash / monitor | `make flash-tflite`, `make flash-tflite-simcam`, `make monitor` (`/dev/ttyUSB0`) |
 
