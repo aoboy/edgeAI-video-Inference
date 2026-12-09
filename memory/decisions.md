@@ -203,6 +203,16 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-29 (2026-12-09) — enable ESP-NN fast requantization (not bit-exact)
+CONFIG_ESP_NN_SKIP_NUDGE compiles the ESP32-S3 multiply-by-quantized-mult
+routine with SKIP_NUDGE, which the vendored module documents as ~20% faster
+but not bit-exact. Measured on the device: invoke 5351 -> 5187 ms and raw
+person scores unchanged (0.035/0.031 synthetic, 0.043/0.086 real camera), so
+the rounding difference is below the int8 output step on our scenes. Keep the
+standard exact path available by clearing the option if a future model shows
+score drift. This supersedes nothing; it complements the exact LOGISTIC LUT,
+which remains bit-exact because it is built from the reference kernel.
+
 ## D-28 (2026-12-09) — class heads are pruned to VOC-6 at export time
 tools/export_tflite_int8.py slices every SSD class head to background plus the
 six reported classes (labelmap ids 1,2,3,17,18,44) and rewrites the reshape

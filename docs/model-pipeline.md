@@ -80,10 +80,10 @@ convolution/depthwise SIMD kernels; see `env/fetch_esp_nn.sh`.
 ### Measured on-device latency
 
 GOOUUU at 240 MHz, QIO flash and 80 MHz octal PSRAM, `make tflite-simcam`:
-**65 ms preprocess + 5351 ms invoke + 6–15 ms decode** with the class-pruned
-model (5856 + 76 ms before pruning). The scene's best person score is
-0.035/0.031, unchanged by pruning. The LOGISTIC LUT removed about 0.84 s and
-class pruning about 0.5 s while preserving scores. This is a functional
+**65 ms preprocess + 5187 ms invoke + 5–15 ms decode** with the class-pruned
+model and ESP-NN fast requantization (5856 + 76 ms before either change). The scene's best person score is
+0.035/0.031, unchanged by pruning. The LOGISTIC LUT removed about 0.84 s, class pruning about 0.5 s and
+`CONFIG_ESP_NN_SKIP_NUDGE` about 0.16 s while preserving scores. This is a functional
 real-inference result, not real-time performance; see known-issues K16.
 
 Use `make tflite-simcam` for repeatable real-model diagnostics without camera

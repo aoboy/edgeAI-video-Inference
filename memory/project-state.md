@@ -85,9 +85,10 @@
 
 ## Benchmarks
 
-- 2026-12-09, class-pruned model, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz
-  octal PSRAM: preprocess 65 ms, **invoke 5351 ms**, decode 6–15 ms; flash
-  6.00 MB; 1099 MMAC. Same person scores as the full 90-class model.
+- 2026-12-09, class-pruned model + ESP-NN fast requantization, GOOUUU TFLM
+  simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
+  5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
+  Raw person scores unchanged by pruning and by SKIP_NUDGE.
 - 2026-12-04, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz octal PSRAM:
   preprocess 65 ms, invoke 5856 ms, decode 76 ms. Progression: 14.3 s reference
   kernels/40 MHz PSRAM/DIO → 9.3 s ESP-NN/80 MHz/QIO → 6.7 s internal scratch →
@@ -100,8 +101,9 @@
   presented frame preview was black and the model had no detections, so the
   silent alarm was correct (K19). `tflite-ov5640-sim` now includes raw score
   traces and a one-shot ASCII frame preview for exposure/detection debugging.
-- 2026-12-09: class heads pruned to VOC-6 in the exporter: invoke
-  5856→5351 ms, decode 76→6 ms, flash 7.31→6.00 MB, scores unchanged. Fixed
+- 2026-12-09: class heads pruned to VOC-6 in the exporter (5856→5351 ms,
+  decode 76→6 ms, flash 7.31→6.00 MB) and `CONFIG_ESP_NN_SKIP_NUDGE` enabled
+  (5351→5187 ms), all with unchanged device scores. Fixed
   PG_CLS_BOTTLE to 43 (COCO labelmap 44 − 1) while adding the column map.
 - 2026-12-09: fixed premature alarm cancellation (K20) by waiting through
   unrelated PIR events for the real `ALARM_DONE`; a 2 s motion stress test now

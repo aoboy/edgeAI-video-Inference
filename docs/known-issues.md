@@ -105,15 +105,18 @@ descriptor default fails at stream start; target and bring-up configs set
 ## K16 — Real TFLM inference works, but the 300x300 SSD is not real-time
 The reference TFLM kernels need more than 10 minutes for the original graph.
 ESP-NN SIMD, QIO flash, 80 MHz PSRAM, a 48 KiB internal-SRAM preferred scratch,
-the int8 LOGISTIC LUT and class-head pruning reduce the measured invoke to
-**5351 ms** (plus 65 ms preprocess and 6–15 ms decode) at 240 MHz, 1099 MMAC.
+the int8 LOGISTIC LUT, class-head pruning and ESP-NN fast requantization
+reduce the measured invoke to **5187 ms** (plus 65 ms preprocess and 5–15 ms
+decode) at 240 MHz, 1099 MMAC.
 TFLM's stock int8 LOGISTIC alone took 885 ms; the LUT is bit-exact because
 Prepare evaluates the reference kernel for all 256 input bytes. Pruning the
 class heads to VOC-6 cut ~0.5 s of decode/class-head work and 1.3 MB of flash
 while leaving person scores unchanged. A larger 80 KiB ESP-NN scratch measured
 only 13 ms better and was reverted. Per-op profiling still shows expensive
 large convolutions, including the 3x3 256-to-512 backbone layer (~960 ms).
-Treat ~5.35 s as the current functional baseline; a smaller input or narrower
+`CONFIG_ESP_NN_SKIP_NUDGE` trades bit-exactness for a documented ~20% faster
+requantization; device scores were unchanged on the synthetic and real scenes.
+Treat ~5.19 s as the current functional baseline; a smaller input or narrower
 backbone is the next meaningful latency lever.
 
 ## K17 — ROM SHA-256 warning is expected for the current esptool image
