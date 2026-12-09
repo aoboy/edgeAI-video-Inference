@@ -139,3 +139,11 @@ preview was completely black, so no alarm was correct. Remove the lens cap,
 illuminate the scene and point the camera at the person before changing the
 alarm code. `tflite-ov5640-sim` now logs the best person score and a one-shot
 ASCII frame preview to distinguish black/unusable frames from threshold issues.
+
+## K20 — Alarm completion must ignore unrelated motion events (fixed 2026-12-09)
+The main loop used a single `pg_events_wait()` for `ALARM_DONE`. If a new PIR
+motion event arrived while the buzzer was active, that event was returned first
+and the code incorrectly cancelled the alarm with `alarm-done event missed`.
+The wait now discards unrelated events and continues until `ALARM_DONE` or the
+actual timeout. Verified with simulated motion every 2 s during a 4 s alarm:
+the buzzer completes and logs `off (alarm complete)` without cancellation.

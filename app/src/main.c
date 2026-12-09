@@ -208,13 +208,27 @@ int main(void)
 
 		/* ---- cooldown: drain ALARM_DONE if present, then pause ---- */
 		if (person_found) {
-			/* Wait for the alarm to finish instead of spinning. */
+			/* Wait for the alarm to finish instead of spinning. A PIR
+			 * event can arrive while the alarm is active; it is not an
+			 * alarm-done event and must not cancel the buzzer early. */
 			struct pg_event done;
+			uint32_t wait_ms = (uint32_t)CONFIG_PG_BUZZ_MS + 2000;
+			uint32_t start_ms = k_uptime_get_32();
+			bool done_seen = false;
 
-			if (pg_events_wait(&done, (uint32_t)CONFIG_PG_BUZZ_MS + 2000) == 0 &&
-			    done.type == PG_EV_ALARM_DONE) {
-				/* buzzer.c already logged "off" */
-			} else {
+			while ((uint32_t)(k_uptime_get_32() - start_ms) < wait_ms) {
+				uint32_t elapsed = k_uptime_get_32() - start_ms;
+
+				if (pg_events_wait(&done, wait_ms - elapsed) != 0) {
+					break;
+				}
+				if (done.type == PG_EV_ALARM_DONE) {
+					done_seen = true;
+					break;
+				}
+				/* Discard unrelated motion and keep waiting. */
+			}
+			if (!done_seen) {
 				LOG_WRN("[PG][BUZ] alarm-done event missed; forcing idle");
 				pg_buzzer_alarm_cancel();
 			}

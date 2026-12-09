@@ -97,6 +97,9 @@
   presented frame preview was black and the model had no detections, so the
   silent alarm was correct (K19). `tflite-ov5640-sim` now includes raw score
   traces and a one-shot ASCII frame preview for exposure/detection debugging.
+- 2026-12-09: fixed premature alarm cancellation (K20) by waiting through
+  unrelated PIR events for the real `ALARM_DONE`; a 2 s motion stress test now
+  completes the full 4 s buzzer window instead of forcing idle.
 
 ## Next actions (phase 2 candidates)
 
