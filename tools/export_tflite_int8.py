@@ -277,8 +277,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("--samples must be positive")
-    if args.input_size < 32 or args.input_size % 32:
-        parser.error("--input-size must be a multiple of 32")
+    # 300 (the original SSD size) is not a multiple of 32: the backbone uses
+    # SAME padding, so any sensible size works; a wrong prediction fails loudly
+    # when the predictor reshapes disagree with the real feature-map size.
+    if not 96 <= args.input_size <= 640:
+        parser.error("--input-size must be between 96 and 640")
     export(args.frozen_graph, args.output, args.samples, args.input_size)
 
 

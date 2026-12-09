@@ -203,7 +203,18 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
-## D-30 (2026-12-09) — default model input is 224x224, anchors regenerated
+## D-31 (2026-12-09) — bilinear preprocessing; 300 is the accuracy default
+Field testing showed intermittent person detection. Two causes were found in
+preprocessing: nearest-neighbour scaling (severe aliasing when 320x240 is
+scaled to a square model input) and the 224 size itself. pg_resize_* now uses
+clamped, center-aligned bilinear interpolation in 8-bit fixed point, and
+INPUT_SIZE defaults back to 300 (the validated configuration); 224 remains
+opt-in for latency. Host suites still pass, including the corner-exactness
+checks. The 4:3 to 1:1 aspect stretch is still present; letterboxing is the
+next accuracy lever if 300 + bilinear is not enough. If detections are still
+marginal, PG_DET_THRESHOLD_PCT (default 60) is the operating-point knob.
+
+## D-30 (2026-12-09) — 224x224 was tried as the default, anchors regenerated
 The SSD anchors are a meshgrid expression baked for 300x300, so a smaller input
 is not a converter flag. tools/export_tflite_int8.py now ports TF's
 MultipleGridAnchorGenerator, replaces the anchor tensor with a constant and

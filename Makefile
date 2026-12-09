@@ -77,10 +77,11 @@ EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 # are accepted by GNU timeout (for example DEMO_TIMEOUT=2.5).
 DEMO_TIMEOUT ?= 20
 
-# Model input size. 224 cuts ~44% of the inference time (2908 ms vs 5182 ms
-# measured) at a modest accuracy cost; 300 is the original SSD-MobileNet size.
-# The firmware reads the size from the model, so only the export changes.
-INPUT_SIZE ?= 224
+# Model input size. 300 is the original SSD-MobileNet size and the accuracy
+# baseline; 224 cuts ~44% of the inference time (2908 ms vs 5182 ms) but lost
+# detection consistency in the field, so it is opt-in. The firmware reads the
+# size from the model, so only the export changes.
+INPUT_SIZE ?= 300
 
 # On-device benchmark: number of completed inferences to capture and how long
 # to wait for the next console line before giving up.

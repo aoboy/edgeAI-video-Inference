@@ -16,23 +16,62 @@ int pg_resize_rgb565_to_nhwc_rgb888(const uint16_t *src, int src_w, int src_h,
 		return -EINVAL;
 	}
 
-	/* Nearest neighbor: pick the source pixel at each destination center.
-	 * Fixed-point scaling avoids float math per pixel. */
+	/* Bilinear, center-aligned, 8-bit fixed point. Nearest-neighbour
+	 * aliased badly when 320x240 was scaled to a smaller square input, which
+	 * cost detections; corners still map exactly because the sample
+	 * coordinate is clamped. */
 	for (int dy = 0; dy < dst_h; dy++) {
-		int sy = (int)((int64_t)dy * src_h / dst_h);
-		if (sy >= src_h) {
-			sy = src_h - 1;
+		int64_t sy_q8 = ((int64_t)(2 * dy + 1) * src_h * 128) / dst_h - 128;
+		int wy;
+
+		if (sy_q8 < 0) {
+			sy_q8 = 0;
 		}
-		const uint16_t *src_row = src + (size_t)sy * src_w;
+		if (sy_q8 > (int64_t)(src_h - 1) << 8) {
+			sy_q8 = (int64_t)(src_h - 1) << 8;
+		}
+		int sy0 = (int)(sy_q8 >> 8);
+		int sy1 = (sy0 + 1 < src_h) ? sy0 + 1 : sy0;
+
+		wy = (int)(sy_q8 & 0xff);
+		const uint16_t *row0 = src + (size_t)sy0 * src_w;
+		const uint16_t *row1 = src + (size_t)sy1 * src_w;
 		uint8_t *dst_row = dst + (size_t)dy * dst_w * 3;
 
 		for (int dx = 0; dx < dst_w; dx++) {
-			int sx = (int)((int64_t)dx * src_w / dst_w);
-			if (sx >= src_w) {
-				sx = src_w - 1;
+			int64_t sx_q8 =
+				((int64_t)(2 * dx + 1) * src_w * 128) / dst_w - 128;
+			int wx;
+
+			if (sx_q8 < 0) {
+				sx_q8 = 0;
 			}
-			pg_rgb565_to_rgb888(src_row[sx], &dst_row[dx * 3],
-					    &dst_row[dx * 3 + 1], &dst_row[dx * 3 + 2]);
+			if (sx_q8 > (int64_t)(src_w - 1) << 8) {
+				sx_q8 = (int64_t)(src_w - 1) << 8;
+			}
+			int sx0 = (int)(sx_q8 >> 8);
+			int sx1 = (sx0 + 1 < src_w) ? sx0 + 1 : sx0;
+
+			wx = (int)(sx_q8 & 0xff);
+
+			uint8_t c00[3], c10[3], c01[3], c11[3];
+
+			pg_rgb565_to_rgb888(row0[sx0], &c00[0], &c00[1], &c00[2]);
+			pg_rgb565_to_rgb888(row0[sx1], &c10[0], &c10[1], &c10[2]);
+			pg_rgb565_to_rgb888(row1[sx0], &c01[0], &c01[1], &c01[2]);
+			pg_rgb565_to_rgb888(row1[sx1], &c11[0], &c11[1], &c11[2]);
+
+			int w00 = (256 - wx) * (256 - wy);
+			int w10 = wx * (256 - wy);
+			int w01 = (256 - wx) * wy;
+			int w11 = wx * wy;
+
+			for (int ch = 0; ch < 3; ch++) {
+				int v = c00[ch] * w00 + c10[ch] * w10 +
+					c01[ch] * w01 + c11[ch] * w11;
+
+				dst_row[dx * 3 + ch] = (uint8_t)((v + 32768) >> 16);
+			}
 		}
 	}
 	return 0;

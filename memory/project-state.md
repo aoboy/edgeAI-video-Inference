@@ -85,6 +85,8 @@
 
 ## Benchmarks
 
+- 2026-12-09, default 300x300 after bilinear resize: expect ~5182 ms invoke
+  (same compute as before; bilinear adds <5 ms to preprocess).
 - 2026-12-09, 224x224 input + class pruning + fast requantization, GOOUUU TFLM
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess **37 ms**, invoke
   **2908 ms**, decode 3–13 ms, total detect **2953 ms**; 592 MMAC; flash
@@ -93,6 +95,10 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09: field report of intermittent detection. Preprocessing now uses
+  bilinear (not nearest) scaling, and INPUT_SIZE is back to 300 as default;
+  224 is opt-in. Flashed and booting with the 300 model (sha 1192d21a...,
+  arena 2278960 B). Aspect stretch (4:3 -> 1:1) remains; letterbox next.
 - 2026-12-09: flash targets now depend on their build, so `make clean` followed
   by `make flash-<image>` builds instead of failing with "not a directory".
   The 224 model also shrinks the TFLM arena to 1323152 B (was 2301136 B).

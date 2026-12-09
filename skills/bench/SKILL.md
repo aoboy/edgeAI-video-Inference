@@ -35,7 +35,7 @@ file is the agent-visible scoreboard; compare before/after any optimization PR.
 - capture ≤ 150 ms (RGB565 320x240)
 - inference ≤ 500 ms (SSD 300x300 int8, target), ≤ 900 ms acceptable on host
 - end-to-end motion→alarm ≤ 700 ms
-- Inference is ~2.9 s at `INPUT_SIZE=224` and ~5.2 s at 300. `--input-size`
-  regenerates anchors and predictor shapes; keep 300 when small subjects
-  matter. See docs/model-pipeline.md §"smaller inputs".
+- Inference is ~5.2 s at the default `INPUT_SIZE=300`; 224 gives ~2.9 s but
+  detects less reliably. `--input-size` regenerates anchors and predictor
+  shapes. See docs/model-pipeline.md §"smaller inputs".
   Measure every change with `make bench` before keeping it.
