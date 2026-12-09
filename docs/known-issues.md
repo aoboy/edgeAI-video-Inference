@@ -129,3 +129,13 @@ starvation. Verified: continuous 160x120 captures with dropped-frame recovery,
 and three consecutive real 320x240 TFLM inferences at 15/30/45 s (each 5958 ms,
 no detections in the presented scene). `pg_camera_restart()` remains as a
 stop/drain/restart fallback for unexpected dequeue stalls.
+
+## K19 — No buzzer does not imply a buzzer fault: check detection and exposure
+`bringup-ov5640` uses a mock detector with scheduled person results and always
+exercises the buzzer. Production TFLM only alarms after a real person detection
+above 60%. On 2026-12-09 the production PIR triggered correctly and real camera
+frames completed, but the model reported no detections and the ASCII frame
+preview was completely black, so no alarm was correct. Remove the lens cap,
+illuminate the scene and point the camera at the person before changing the
+alarm code. `tflite-ov5640-sim` now logs the best person score and a one-shot
+ASCII frame preview to distinguish black/unusable frames from threshold issues.

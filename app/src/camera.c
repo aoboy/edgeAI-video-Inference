@@ -250,6 +250,31 @@ int pg_camera_capture(struct pg_frame *out)
 #endif
 		return rc;
 	}
+#if defined(CONFIG_PG_CAMERA_DIAGNOSTICS)
+	static bool preview_done;
+
+	if (!preview_done) {
+		static const char shades[] = " .:-=+*#%@";
+
+		preview_done = true;
+		for (int y = 0; y < 40; y++) {
+			char line[61];
+
+			for (int x = 0; x < 60; x++) {
+				uint16_t pixel = ((const uint16_t *)buf->buffer)
+					[(y * g_height / 40) * g_width + (x * g_width / 60)];
+				unsigned r = (pixel >> 11) & 0x1f;
+				unsigned g = (pixel >> 5) & 0x3f;
+				unsigned b = pixel & 0x1f;
+				unsigned lum = (r * 8 * 77 + g * 4 * 150 + b * 8 * 29) >> 8;
+
+				line[x] = shades[lum * 9 / 255];
+			}
+			line[60] = '\0';
+			LOG_INF("[PG][CAM] %s", line);
+		}
+	}
+#endif
 	g_last = buf;
 
 	out->data = buf->buffer;

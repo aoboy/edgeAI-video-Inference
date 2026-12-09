@@ -93,6 +93,10 @@
   153,600 B, end-to-end detect 5,958 ms, no detections in the presented scene.
 - 2026-12-08: three consecutive real-camera inferences at 15/30/45 s (each
   5,958 ms), plus repeated 160x120 captures and starvation recovery (K18 fixed).
+- 2026-12-09: production PIR and buzzer initialization are verified, but the
+  presented frame preview was black and the model had no detections, so the
+  silent alarm was correct (K19). `tflite-ov5640-sim` now includes raw score
+  traces and a one-shot ASCII frame preview for exposure/detection debugging.
 
 ## Next actions (phase 2 candidates)
 
