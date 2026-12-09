@@ -31,6 +31,7 @@ harness, portable+mock on target).
 | Run console demo, no hardware | `make demo` (native_sim, `DEMO_TIMEOUT=20`, Ctrl-C stops) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
 | On-device timings | `make bench BENCH_RUNS=3` (needs a trace image + free serial port) |
+| Release gate | `make check` (host tests + demo + every target image, no board) |
 | Flash / monitor | `make flash-tflite`, `make flash-tflite-simcam`, `make monitor` (`/dev/ttyUSB0`) |
 
 Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace
@@ -111,6 +112,8 @@ an environment). See `docs/environment.md`.
    `video_buffer_aligned_alloc(..., 16, ...)` or DVP DMA stalls after frame 0.
 
 ## Definition of done for a code change
+
+`make check` runs the first three items below and stops on the first failure.
 
 - [ ] `make demo` runs end-to-end on native_sim, console shows IR → CAM → DET → BUZ.
 - [ ] `make test-host` passes.

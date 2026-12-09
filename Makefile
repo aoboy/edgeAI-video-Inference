@@ -81,13 +81,17 @@ DEMO_TIMEOUT ?= 20
 BENCH_RUNS ?= 3
 BENCH_IDLE_TIMEOUT ?= 45
 
+# `make check` runs the no-hardware contract plus every target image. The demo
+# is bounded so the gate terminates on its own.
+CHECK_DEMO_TIMEOUT ?= 10
+
 # ---------------------------------------------------------------- targets ----
 .PHONY: help setup deps env-check models export-tflite blob tflite tflite-simcam \
         tflite-ov5640 tflite-ov5640-sim executorch mock bringup bringup-ov5640 \
         demo all flash-tflite flash-tflite-simcam flash-tflite-ov5640 \
         flash-tflite-ov5640-sim flash-execu flash-mock \
         flash-bringup flash-bringup-ov5640 monitor bench clean pristine \
-        test-host export-pte export-pte-smoke execu-host check-esp-nn
+        test-host check export-pte export-pte-smoke execu-host check-esp-nn
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
@@ -121,6 +125,7 @@ help:
 	@echo
 	@echo "  make test-host      build+run tests/host (pure core on your PC)"
 	@echo "  make bench          measure on-device inference over $(MONITOR_PORT) (BENCH_RUNS=$(BENCH_RUNS))"
+	@echo "  make check          DoD gate: host tests + demo + every target image"
 	@echo "  make export-pte     export the ExecuTorch .pte (host, needs torch)"
 	@echo "  make export-pte-smoke  verify ExecuTorch API with a tiny contract graph"
 	@echo "  make execu-host     run real ExecuTorch 1.5.1 C++ runtime on the probe"
@@ -269,6 +274,19 @@ bench:
 # ---- host-only helpers -------------------------------------------------------
 test-host:
 	bash $(PROJECT_ROOT)/tools/run_host_test.sh $(PROJECT_ROOT)
+
+# Definition-of-done gate (AGENTS.md): no-hardware contract plus every target
+# image. Needs no board; `make bench` is the separate on-device check.
+check: test-host
+	@echo "[check] host tests: PASS"
+	@echo "[check] demo ($(CHECK_DEMO_TIMEOUT)s)"
+	@$(MAKE) --no-print-directory demo DEMO_TIMEOUT=$(CHECK_DEMO_TIMEOUT)
+	@echo "[check] demo: PASS"
+	@$(MAKE) --no-print-directory tflite
+	@$(MAKE) --no-print-directory tflite-ov5640
+	@$(MAKE) --no-print-directory tflite-simcam
+	@$(MAKE) --no-print-directory executorch
+	@echo "[check] PASS: host tests, demo, tflite, tflite-ov5640, tflite-simcam, executorch"
 
 export-pte:
 	$(EXECUTORCH_PYTHON) $(PROJECT_ROOT)/tools/export_executorch.py \

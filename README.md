@@ -101,6 +101,9 @@ make tflite-ov5640   # -> build/tflite-ov5640/zephyr/zephyr.elf (production sens
 make executorch      # -> build/executorch/zephyr/zephyr.elf (ExecuTorch backend)
 make all             # both, plus the mock image used by CI
 
+# 3f. Release gate (no board): host tests + demo + every target image
+make check
+
 # 4. Flash + monitor
 make flash-tflite    # CH340 on /dev/ttyUSB0
 make monitor         # 115200 8N1; override with MONITOR_PORT=...
