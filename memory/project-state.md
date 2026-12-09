@@ -93,6 +93,11 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09: fixed `make models` short-circuiting when the final .tflite
+  exists, which left `make export-tflite` with no source graph after a clean
+  checkout; the script now always ensures the frozen graph, and the target
+  fails with an actionable message. Re-export reproduces the 224 model
+  byte-for-byte (sha f985c4f7...).
 - 2026-12-09: model input reduced to 224x224 via regenerated anchors +
   predictor shapes: **invoke 2908 ms** (was 5182), preprocess 37 ms, total
   detect 2953 ms, 592 MMAC. Host person 0.84->0.76 / 0.82->0.81.

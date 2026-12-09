@@ -74,8 +74,8 @@ make env-check
 
 # 2. Model A (one-time): fetch the pinned TF1 graph and export the validated
 #    6.0 MB full-integer SSD with the existing TensorFlow environment.
-make models
-make export-tflite
+make models          # fetches the TF1 graph (required by the export)
+make export-tflite   # INPUT_SIZE=224 by default
 make blob
 
 # 3a. No hardware? Full pipeline demo in the console (native_sim).

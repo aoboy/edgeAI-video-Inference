@@ -54,11 +54,17 @@ The resulting `models/voc6_ssd_int8.tflite` contract is:
 Reproduce the download and export with the existing task-specific environment:
 
 ```bash
-make models
+make models          # always ensures the frozen graph, even if the .tflite exists
 make export-tflite   # INPUT_SIZE=224 (default); INPUT_SIZE=300 reproduces the
                      # earlier 300x300 model
 make blob && make tflite
 ```
+
+`make models` fetches the frozen graph even when `models/voc6_ssd_int8.tflite`
+already exists: the graph is the export *input*, and `make clean` only removes
+`build/`, so the model can outlive its source. `make export-tflite` checks for
+the graph first and tells you to run `make models` instead of raising a Python
+traceback.
 
 The generated blob is never hand-edited. Host int8/float comparisons passed on
 Grace Hopper

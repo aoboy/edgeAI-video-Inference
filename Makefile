@@ -163,7 +163,14 @@ models:
 	bash $(PROJECT_ROOT)/env/download_models.sh $(MODELS_DIR)
 
 # Model A: use the dedicated TensorFlow environment, not the Zephyr one.
+FROZEN_GRAPH := $(MODELS_DIR)/ssd_mobilenet_v1_coco_2018_01_28/frozen_inference_graph.pb
+
 export-tflite:
+	@test -f $(FROZEN_GRAPH) || { \
+	  echo "Missing TF1 frozen graph: $(FROZEN_GRAPH)"; \
+	  echo "Run 'make models' first: it always ensures the source graph, even"; \
+	  echo "when models/voc6_ssd_int8.tflite already exists."; \
+	  exit 1; }
 	$(TFLITE_PYTHON) $(PROJECT_ROOT)/tools/export_tflite_int8.py \
 	  --frozen-graph $(MODELS_DIR)/ssd_mobilenet_v1_coco_2018_01_28/frozen_inference_graph.pb \
 	  --input-size $(INPUT_SIZE) \
