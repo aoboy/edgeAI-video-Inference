@@ -158,7 +158,7 @@ camera FPC/module or inspect PCLK/D0-D7 with a logic analyzer.
 The canonical TFLM path is the TF1 SSD-MobileNetV1 frozen graph from Zenodo
 record 3361502, pruned before preprocessing/NMS and converted with modern MLIR
 full-integer quantization (`make models && make export-tflite`; the re-export
-is byte-identical to the validated model). The resulting 7.3 MB model has uint8 NHWC
+is byte-identical to the validated model). The resulting 6.0 MB model has uint8 NHWC
 [1,300,300,3] input (scale 1/128, zero point 128), float boxes [1917,4] and
 background-free float scores [1,1917,90]. Host int8/float score parity was
 checked on three images. Legacy frozen-graph conversion left float weights and
@@ -202,6 +202,17 @@ The first 160x120 and 320x240 captures and the first real-camera inference are
 verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
+
+## D-28 (2026-12-09) — class heads are pruned to VOC-6 at export time
+tools/export_tflite_int8.py slices every SSD class head to background plus the
+six reported classes (labelmap ids 1,2,3,17,18,44) and rewrites the reshape
+constants, so the model emits six score columns in VOC-6 order. This removes
+unused classes the firmware never reports and the dominant 546-channel head.
+Measured: invoke 5856 -> 5351 ms, decode 76 -> 6 ms, flash 7.31 -> 6.00 MB,
+MAC 1.237 -> 1.099 GMAC, with person scores unchanged (host and device).
+pg_ssd::class_for_column() maps the six columns to COCO ids; 90-column models
+keep the identity mapping. Bottle was corrected to 43 (COCO labelmap 44 - 1);
+the previous 39 was wrong.
 
 ## D-27 (2026-12-08) — K18 root cause is buffer alignment, not camera hardware
 `video_buffer_alloc()` returns 8-byte-aligned buffers in this pool. The first

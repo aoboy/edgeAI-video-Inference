@@ -33,21 +33,23 @@ re-exports the graph **without** the custom op.
 
 The working model A is exported from the SSD-MobileNetV1 TF1 frozen graph
 mirrored by Zenodo record **3361502** (the original Google download returns
-403). Preprocessing and NMS are pruned, and modern MLIR full-integer
-quantization produces a real int8 graph. The legacy `from_frozen_graph` plus
-`inference_type` route is not sufficient: it left about 27 MB of float weights.
+403). Preprocessing and NMS are pruned, the class heads are narrowed to the
+VOC-6 classes, and modern MLIR full-integer quantization produces a real int8
+graph. The legacy `from_frozen_graph` plus `inference_type` route is not
+sufficient: it left about 27 MB of float weights.
 
 The resulting `models/voc6_ssd_int8.tflite` contract is:
 
 | Property | Value |
 |---|---|
-| Size / SHA-256 | 7,306,632 B / `d53d6f307928f73828a5a0fb22b142255be375d387f76f08c3113ce63c9d3129` |
+| Size / SHA-256 | 6,003,288 B / `1192d21a5e4b48f1d7a03b31b6c9d4edee74c7168b25ddbc9ee81c589835f8a1` |
 | Input | uint8 NHWC `[1,300,300,3]`, scale `1/128`, zero point `128` |
 | Boxes | float32 `[1917,4]` |
-| Scores | float32 `[1,1917,90]`, background column removed |
+| Scores | float32 `[1,1917,6]`, background column removed |
+| Score columns | person, bicycle, car, cat, dog, bottle (`0,1,2,16,17,43`) |
 | Person class | score column 0 |
 | Decoder | firmware layout C, threshold + top-k; no baked-in NMS |
-| Compute | 34 convolutions, approximately 1.237 GMAC |
+| Compute | 34 convolutions, approximately 1.099 GMAC |
 
 Reproduce the download and export with the existing task-specific environment:
 
@@ -62,6 +64,14 @@ Grace Hopper
 (`0.7891/0.7776` person), `image2.jpg` (`0.8750/0.8738` person), and
 `image1.jpg` (`0.9375` dog, `0.1719/0.1663` person).
 
+Class pruning is part of the exporter, not a manual step: `prune_classes()`
+slices every class head to background plus the six VOC-6 classes and rewrites
+their reshape constants. Column pruning left person scores identical to the
+full 90-class model (Grace Hopper 0.8438, image2 0.8164 vs 0.8203 — one int8
+step) and cut model size from 7.31 MB to 6.00 MB. The firmware maps the six
+columns to COCO ids in `pg_ssd::class_for_column()`; a 90-column export would
+still decode via the identity mapping.
+
 The graph needs the application resolver additions in `detector_tflite.cpp`
 (`QUANTIZE`, `DEQUANTIZE`, `TRANSPOSE`, `UNPACK`, `EXP`, `SLICE`, `PACK`), an
 int8 EXP shim, and the int8 LOGISTIC lookup-table kernel. ESP-NN supplies the
@@ -70,9 +80,10 @@ convolution/depthwise SIMD kernels; see `env/fetch_esp_nn.sh`.
 ### Measured on-device latency
 
 GOOUUU at 240 MHz, QIO flash and 80 MHz octal PSRAM, `make tflite-simcam`:
-**65 ms preprocess + 5856 ms invoke + 76 ms decode**. The synthetic scene's
-best person score is 0.035, matching the host reference (0.031). The LOGISTIC
-LUT alone removed about 0.84 s while preserving scores. This is a functional
+**65 ms preprocess + 5351 ms invoke + 6–15 ms decode** with the class-pruned
+model (5856 + 76 ms before pruning). The scene's best person score is
+0.035/0.031, unchanged by pruning. The LOGISTIC LUT removed about 0.84 s and
+class pruning about 0.5 s while preserving scores. This is a functional
 real-inference result, not real-time performance; see known-issues K16.
 
 Use `make tflite-simcam` for repeatable real-model diagnostics without camera

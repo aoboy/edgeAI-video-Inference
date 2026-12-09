@@ -19,7 +19,7 @@
 │                                  pir.c  buzzer.c │    ┌──────┴─────────┐ │
 │                                                  │    │ detector backend│ │
 │  8 MB octal PSRAM: TFLM arena, frame buffers     │    │ mock | tflite  │ │
-│  16 MB flash (XIP): code, 7.3 MB model blob      │    │ | executorch   │ │
+│  16 MB flash (XIP): code, 6 MB model blob      │    │ | executorch   │ │
 └──────────────────────────────────────────────────┴────┴────────────────┘
                                            │ UART0 GPIO43/44 → CH340
                                            ▼ /dev/ttyUSB0, 115200 tagged lines
@@ -89,7 +89,7 @@
 
 | Region | Used for |
 |---|---|
-| Flash (16 MB N16R8, XIP via cache, QIO) | code and embedded `pg_model_blob[]` (7.3 MB int8 SSD) inside the 15,744 KiB `image-0` partition |
+| Flash (16 MB N16R8, XIP via cache, QIO) | code and embedded `pg_model_blob[]` (6.0 MB int8 SSD) inside the 15,744 KiB `image-0` partition |
 | PSRAM (8 MB octal, 80 MHz) | static `.ext_ram.bss`: TFLM arena `PG_TFLM_ARENA_BYTES` (2.4 MB), RGB888 input, mock frame, video pool |
 | SRAM | threads, stacks (main 16 KB for backends with C++), msgq, kernel data, 48 KiB ESP-NN preferred scratch |
 

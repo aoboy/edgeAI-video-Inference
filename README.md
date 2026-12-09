@@ -73,7 +73,7 @@ workon zephyr_rtos
 make env-check
 
 # 2. Model A (one-time): fetch the pinned TF1 graph and export the validated
-#    7.3 MB full-integer SSD with the existing TensorFlow environment.
+#    6.0 MB full-integer SSD with the existing TensorFlow environment.
 make models
 make export-tflite
 make blob

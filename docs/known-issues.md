@@ -81,7 +81,7 @@ The GOOUUU uses an N16R8 (16 MB flash / 8 MB PSRAM). The stock board defaults to
 a 4 MB partition table, so `goouuu_esp32s3_cam.overlay` deletes and replaces it
 with the 16 MB layout and sets `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y`. Phase 1 is
 single-image: `slot0_partition` is 15,744 KiB and unused OTA/appcpu/lpcore
-slots are removed, because the 7.3 MB model plus app exceeds the stock 5952 KiB
+slots are removed, because the model plus app exceeds the stock 5952 KiB
 slot. Do not remove the board overlay or shrink that partition.
 
 ## K13 — `/dev/ttyUSB0` is UART0 through CH340
@@ -103,15 +103,18 @@ descriptor default fails at stream start; target and bring-up configs set
 `CONFIG_DMA_ESP32_MAX_DESCRIPTOR_NUM=192`.
 
 ## K16 — Real TFLM inference works, but the 300x300 SSD is not real-time
-The reference TFLM kernels need more than 10 minutes for this 1.237 GMAC graph.
+The reference TFLM kernels need more than 10 minutes for the original graph.
 ESP-NN SIMD, QIO flash, 80 MHz PSRAM, a 48 KiB internal-SRAM preferred scratch,
-and the int8 LOGISTIC LUT reduce the measured invoke to **5856 ms** (plus 65 ms
-preprocess and 76 ms decode) at 240 MHz. TFLM's stock int8 LOGISTIC alone took
-885 ms; the LUT is bit-exact because Prepare evaluates the reference kernel for
-all 256 input bytes. Per-op profiling also shows expensive large convolutions,
-including the 3x3 256-to-512 prediction-backbone layer. Reducing the 1x1 panel
-size did not help and was reverted. Treat ~5.9 s as the current functional
-baseline; a smaller/faster export is the next meaningful latency lever.
+the int8 LOGISTIC LUT and class-head pruning reduce the measured invoke to
+**5351 ms** (plus 65 ms preprocess and 6–15 ms decode) at 240 MHz, 1099 MMAC.
+TFLM's stock int8 LOGISTIC alone took 885 ms; the LUT is bit-exact because
+Prepare evaluates the reference kernel for all 256 input bytes. Pruning the
+class heads to VOC-6 cut ~0.5 s of decode/class-head work and 1.3 MB of flash
+while leaving person scores unchanged. A larger 80 KiB ESP-NN scratch measured
+only 13 ms better and was reverted. Per-op profiling still shows expensive
+large convolutions, including the 3x3 256-to-512 backbone layer (~960 ms).
+Treat ~5.35 s as the current functional baseline; a smaller input or narrower
+backbone is the next meaningful latency lever.
 
 ## K17 — ROM SHA-256 warning is expected for the current esptool image
 The ROM loader prints `SHA-256 comparison failed ... Attempting to boot anyway`

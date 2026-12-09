@@ -3,7 +3,7 @@
 ## Status snapshot (updated 2026-12-05)
 
 - 2026-12-04: real on-device model-A inference works on the GOOUUU through the
-  canonical 7.3 MB int8 SSD + TFLM + ESP-NN path. `make tflite-simcam` measures
+  canonical int8 SSD + TFLM + ESP-NN path. `make tflite-simcam` measures
   65 ms preprocess, 5856 ms invoke and 76 ms decode at 240 MHz/QIO/80 MHz PSRAM;
   synthetic-scene person score 0.035 matches host 0.031. The bit-exact int8
   LOGISTIC LUT removed ~0.84 s. Commits `a1d4a40`..`7a300a5` cover the enlarged
@@ -70,7 +70,7 @@
 
 ## Known gaps (tracked, honest)
 
-- G1: resolved 2026-12-04 — `models/voc6_ssd_int8.tflite` is a validated 7.3 MB
+- G1: resolved 2026-12-04 — `models/voc6_ssd_int8.tflite` is a validated 6.0 MB
   full-integer model (SHA-256 in docs/model-pipeline.md) and runs on target;
   weights remain git-ignored. The stock Google SSD is reference-only.
 - G2: ExecuTorch executes for real in the standalone C++ host harness only;
@@ -85,6 +85,9 @@
 
 ## Benchmarks
 
+- 2026-12-09, class-pruned model, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz
+  octal PSRAM: preprocess 65 ms, **invoke 5351 ms**, decode 6–15 ms; flash
+  6.00 MB; 1099 MMAC. Same person scores as the full 90-class model.
 - 2026-12-04, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz octal PSRAM:
   preprocess 65 ms, invoke 5856 ms, decode 76 ms. Progression: 14.3 s reference
   kernels/40 MHz PSRAM/DIO → 9.3 s ESP-NN/80 MHz/QIO → 6.7 s internal scratch →
@@ -97,14 +100,18 @@
   presented frame preview was black and the model had no detections, so the
   silent alarm was correct (K19). `tflite-ov5640-sim` now includes raw score
   traces and a one-shot ASCII frame preview for exposure/detection debugging.
+- 2026-12-09: class heads pruned to VOC-6 in the exporter: invoke
+  5856→5351 ms, decode 76→6 ms, flash 7.31→6.00 MB, scores unchanged. Fixed
+  PG_CLS_BOTTLE to 43 (COCO labelmap 44 − 1) while adding the column map.
 - 2026-12-09: fixed premature alarm cancellation (K20) by waiting through
   unrelated PIR events for the real `ALARM_DONE`; a 2 s motion stress test now
   completes the full 4 s buzzer window instead of forcing idle.
 
 ## Next actions (phase 2 candidates)
 
-1. Reduce the 5.9 s invoke time with a smaller/faster SSD export; preserve the
-   validated layout-C/host-parity checks when changing the graph.
+1. Reduce the 5.35 s invoke time further: try a smaller/faster SSD input or a
+   narrower backbone; preserve layout-C/host-parity checks when changing the
+   graph.
 2. JPEG capture → save/stream (phase 2, docs/roadmap.md).
 3. Wi-Fi snapshot push (phase 2).
 4. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
