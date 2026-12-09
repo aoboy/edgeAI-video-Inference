@@ -5,7 +5,17 @@ description: Measure capture/inference latency and memory on target or native_si
 
 # Benchmark person-guard
 
-## What to collect
+## Preferred: `make bench`
+Flash a trace-enabled image, free the serial port, then:
+```bash
+make flash-tflite-ov5640-sim     # or make tflite-simcam / flash-tflite-simcam
+make bench BENCH_RUNS=3
+```
+`tools/bench_serial.py` resets the board, waits for completed inferences and
+prints per-run preprocess/invoke/decode plus min/avg/max. It fails fast on the
+production image (physical PIR, trace disabled) with a hint.
+
+## Manual path: `[PG][STAT]` heartbeat
 1. Run ≥ 10 motion cycles (real or `make demo` simulated).
 2. Grab the periodic heartbeat:
    ```
@@ -25,5 +35,7 @@ file is the agent-visible scoreboard; compare before/after any optimization PR.
 - capture ≤ 150 ms (RGB565 320x240)
 - inference ≤ 500 ms (SSD 300x300 int8, target), ≤ 900 ms acceptable on host
 - end-to-end motion→alarm ≤ 700 ms
-- If inference exceeds target: drop to 192x192 input model (re-export) before
-  touching the runtime — see docs/model-pipeline.md §"smaller inputs".
+- If inference exceeds target: a smaller input needs the TF1 object-detection
+  API to regenerate the frozen graph (the 300x300 anchors are baked in), not
+  just a converter flag — see docs/model-pipeline.md §"smaller inputs".
+  Measure every change with `make bench` before keeping it.

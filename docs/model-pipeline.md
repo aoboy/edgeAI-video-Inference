@@ -86,6 +86,10 @@ model and ESP-NN fast requantization (5856 + 76 ms before either change). The sc
 `CONFIG_ESP_NN_SKIP_NUDGE` about 0.16 s while preserving scores. This is a functional
 real-inference result, not real-time performance; see known-issues K16.
 
+Reproduce the numbers with `make flash-tflite-ov5640-sim && make bench
+BENCH_RUNS=3`: the bench parses `tflm time:` per inference and reports
+min/avg/max, failing fast when a trace-disabled production image is flashed.
+
 Use `make tflite-simcam` for repeatable real-model diagnostics without camera
 input. `make tflite-ov5640` is the connected-sensor production variant and
 keeps the 60 s PIR warm-up; `make tflite-ov5640-sim` verifies repeated real

@@ -30,6 +30,7 @@ harness, portable+mock on target).
 | Production OV5640 image | `make tflite-ov5640`, `make flash-tflite-ov5640` |
 | Run console demo, no hardware | `make demo` (native_sim, `DEMO_TIMEOUT=20`, Ctrl-C stops) |
 | Host unit path | `make test-host` (pure-C pipeline + C++ SSD decoder suites) |
+| On-device timings | `make bench BENCH_RUNS=3` (needs a trace image + free serial port) |
 | Flash / monitor | `make flash-tflite`, `make flash-tflite-simcam`, `make monitor` (`/dev/ttyUSB0`) |
 
 Never run `west init/update` by hand; `env/setup_env.sh` owns fresh workspace

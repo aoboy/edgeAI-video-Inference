@@ -76,13 +76,18 @@ EXECUTORCH_PYTHON ?= $(HOME)/.virtualenvs/pytorch_cu132/bin/python
 # are accepted by GNU timeout (for example DEMO_TIMEOUT=2.5).
 DEMO_TIMEOUT ?= 20
 
+# On-device benchmark: number of completed inferences to capture and how long
+# to wait for the next console line before giving up.
+BENCH_RUNS ?= 3
+BENCH_IDLE_TIMEOUT ?= 45
+
 # ---------------------------------------------------------------- targets ----
 .PHONY: help setup deps env-check models export-tflite blob tflite tflite-simcam \
         tflite-ov5640 tflite-ov5640-sim executorch mock bringup bringup-ov5640 \
         demo all flash-tflite flash-tflite-simcam flash-tflite-ov5640 \
         flash-tflite-ov5640-sim flash-execu flash-mock \
-        flash-bringup flash-bringup-ov5640 monitor clean pristine test-host \
-        export-pte export-pte-smoke execu-host check-esp-nn
+        flash-bringup flash-bringup-ov5640 monitor bench clean pristine \
+        test-host export-pte export-pte-smoke execu-host check-esp-nn
 
 help:
 	@echo "person-guard — ESP32-S3-CAM person detection (Zephyr RTOS)"
@@ -115,6 +120,7 @@ help:
 	@echo "  make monitor        $(MONITOR_BAUD) console on $(MONITOR_PORT)"
 	@echo
 	@echo "  make test-host      build+run tests/host (pure core on your PC)"
+	@echo "  make bench          measure on-device inference over $(MONITOR_PORT) (BENCH_RUNS=$(BENCH_RUNS))"
 	@echo "  make export-pte     export the ExecuTorch .pte (host, needs torch)"
 	@echo "  make export-pte-smoke  verify ExecuTorch API with a tiny contract graph"
 	@echo "  make execu-host     run real ExecuTorch 1.5.1 C++ runtime on the probe"
@@ -252,6 +258,13 @@ monitor:
 	else \
 	  echo "install picocom or minicom"; exit 1; \
 	fi
+
+# On-device timing: needs a trace-enabled image (tflite-simcam or
+# tflite-ov5640-sim) and an idle serial port.
+bench:
+	$(PYTHON) $(PROJECT_ROOT)/tools/bench_serial.py \
+	  --port $(MONITOR_PORT) --runs $(BENCH_RUNS) \
+	  --idle-timeout $(BENCH_IDLE_TIMEOUT)
 
 # ---- host-only helpers -------------------------------------------------------
 test-host:

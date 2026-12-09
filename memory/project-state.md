@@ -89,6 +89,10 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09, `make bench` (tools/bench_serial.py) on the real-camera image:
+  per-run total **5252 ms**, min=avg=max across runs; the harness resets the
+  board, parses `tflm time:`/`tflm raw:`/`frame ok:` and exits non-zero on a
+  short run or a trace-disabled production image.
 - 2026-12-04, GOOUUU TFLM simcam, 240 MHz + QIO + 80 MHz octal PSRAM:
   preprocess 65 ms, invoke 5856 ms, decode 76 ms. Progression: 14.3 s reference
   kernels/40 MHz PSRAM/DIO → 9.3 s ESP-NN/80 MHz/QIO → 6.7 s internal scratch →
@@ -111,9 +115,10 @@
 
 ## Next actions (phase 2 candidates)
 
-1. Reduce the 5.35 s invoke time further: try a smaller/faster SSD input or a
-   narrower backbone; preserve layout-C/host-parity checks when changing the
-   graph.
+1. Reduce the 5.19 s invoke time further: a smaller input needs the TF1
+   object-detection API to regenerate the frozen graph (anchors are baked in),
+   or a narrower backbone; gate every change with `make bench` and preserve
+   layout-C/host-parity checks.
 2. JPEG capture → save/stream (phase 2, docs/roadmap.md).
 3. Wi-Fi snapshot push (phase 2).
 4. Pin ExecuTorch revision + CI job that runs `make execu-host`, `make
