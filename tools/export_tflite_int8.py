@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Export the TFLM SSD-MobileNetV1 graph with full-integer quantization.
 
-The TF1 frozen graph is pruned before preprocessing/NMS. The exported model
+The TF1 frozen graph is pruned before preprocessing/NMS, and the class heads
+are narrowed to the VOC-6 classes the firmware reports. The exported model
 keeps decoded boxes and background-free class scores, which the firmware's
 layout-C SSD decoder consumes directly. Run with the `tensorflow` virtualenv;
 see docs/model-pipeline.md for the resulting tensor contract.
@@ -18,10 +19,67 @@ INPUT_NAME = "normalized_input_image_tensor"
 OUTPUT_NAMES = ("Postprocessor/Decode/transpose_1", "Postprocessor/Slice")
 INPUT_SHAPE = (1, 300, 300, 3)
 
+# COCO labelmap ids kept in the class heads, in output-column order. The graph
+# keeps 91 raw columns per anchor (background + 90 classes); 0 is retained so
+# the existing background Slice still yields these six columns in order.
+KEEP_CLASS_IDS = (0, 1, 2, 3, 17, 18, 44)  # bg, person, bicycle, car, cat, dog, bottle
+RAW_CLASSES = 91
+
+
+def _tensor_value(node: tf.compat.v1.NodeDef) -> np.ndarray:
+    return tf.make_ndarray(node.attr["value"].tensor)
+
+
+def _set_tensor(node: tf.compat.v1.NodeDef, array: np.ndarray) -> None:
+    node.attr["value"].tensor.CopyFrom(tf.make_tensor_proto(array))
+
+
+def prune_classes(graph_def: tf.compat.v1.GraphDef) -> None:
+    """Slice class-head weights/biases and their reshape constants to VOC-6.
+
+    The class heads dominate inference time on the ESP32-S3 (the 6-anchor
+    1024-channel head is ~4.5x more compute than the six classes need), and
+    the firmware never reports the other COCO classes.
+    """
+    keep = list(KEEP_CLASS_IDS)
+    n_keep = len(keep)
+    tensors = 0
+
+    for node in graph_def.node:
+        if node.op != "Const":
+            continue
+        name = node.name
+        if "/ClassPredictor/" in name and ("weights" in name or "biases" in name):
+            array = _tensor_value(node)
+            if "weights" in name:
+                # [1, 1, in_ch, anchors * 91]
+                if array.shape[-1] % RAW_CLASSES:
+                    continue
+                anchors = array.shape[-1] // RAW_CLASSES
+                pruned = array.reshape(array.shape[:3] + (anchors, RAW_CLASSES))
+                pruned = pruned[..., keep].reshape(
+                    array.shape[:3] + (anchors * n_keep,)
+                )
+            else:
+                # [anchors * 91]
+                if array.shape[0] % RAW_CLASSES:
+                    continue
+                anchors = array.shape[0] // RAW_CLASSES
+                pruned = array.reshape(anchors, RAW_CLASSES)[:, keep].reshape(-1)
+            _set_tensor(node, pruned.astype(array.dtype))
+            tensors += 1
+        elif name.startswith("BoxPredictor_") and "stack_1" in name:
+            array = _tensor_value(node)
+            if array.size == 1 and int(array.reshape(-1)[0]) == RAW_CLASSES:
+                _set_tensor(node, np.full(array.shape, n_keep, dtype=array.dtype))
+
+    print(f"pruned class tensors: {tensors} -> {n_keep - 1} output classes")
+
 
 def prune_graph(frozen_graph: Path) -> tf.compat.v1.GraphDef:
     graph_def = tf.compat.v1.GraphDef()
     graph_def.ParseFromString(frozen_graph.read_bytes())
+    prune_classes(graph_def)
 
     # Rewire the normalized input to a fresh placeholder, then discard the
     # preprocessing and NMS branches by extracting only the two raw outputs.

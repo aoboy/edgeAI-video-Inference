@@ -13,13 +13,16 @@ extern "C" {
 
 #include <stdint.h>
 
-/* COCO class ids we care about (SSD labelmap indexing, 0 == person). */
+/* COCO class ids we care about (0-based labelmap index: labelmap id - 1). */
 #define PG_CLS_PERSON  0
 #define PG_CLS_BICYCLE 1
 #define PG_CLS_CAR     2
 #define PG_CLS_CAT     16
 #define PG_CLS_DOG     17
-#define PG_CLS_BOTTLE  39
+#define PG_CLS_BOTTLE  43
+
+/** Number of reported VOC-6 classes; the pruned model emits this many columns. */
+#define PG_VOC6_CLASSES 6
 
 /* Anything else is reported with the generic label. */
 #define PG_CLS_UNKNOWN (-1)

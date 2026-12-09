@@ -179,6 +179,35 @@ void test_empty_and_capacity()
 
 } // namespace
 
+void test_pruned_voc6_columns()
+{
+	/* The class-pruned TFLM export emits one column per reported class in
+	 * VOC-6 order: person, bicycle, car, cat, dog, bottle. */
+	float boxes[6 * 4] = {0};
+	float scores[6 * 6] = {
+		0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.7f,
+	};
+	const int32_t box_dims[] = { 1, 6, 4 };
+	const int32_t score_dims[] = { 1, 6, 6 };
+
+	const pg_ssd::TensorRef refs[] = {
+		tensor(boxes, pg_ssd::DType::Float32, box_dims, 3),
+		tensor(scores, pg_ssd::DType::Float32, score_dims, 3),
+	};
+	struct pg_detection out[8];
+	auto result = pg_ssd::decode(refs, 2, 300, 300, 300, 300, 0.05f, out, 8);
+
+	const int expected[6] = {0, 1, 2, 16, 17, 43};
+	bool ids_ok = result.count == 6;
+
+	for (int i = 0; i < result.count && i < 6; i++) {
+		ids_ok = ids_ok && out[i].coco_id == expected[i];
+	}
+	check(ids_ok, "layout C maps pruned VOC-6 columns to COCO ids");
+	check(result.count == 6 && out[5].coco_id == PG_CLS_BOTTLE,
+	      "pruned bottle column maps to PG_CLS_BOTTLE");
+}
+
 int main()
 {
 	std::printf("[PG][SYS] person-guard SSD decoder host test\n");
@@ -186,6 +215,7 @@ int main()
 	test_layout_a_batched();
 	test_quantized_scores();
 	test_layout_c_batched();
+	test_pruned_voc6_columns();
 	test_empty_and_capacity();
 	std::printf("[PG][SYS] SSD decoder test %s (%d failure%s)\n",
 		    failures ? "FAILED" : "PASSED", failures,

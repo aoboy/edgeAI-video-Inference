@@ -90,7 +90,9 @@ int main(void)
 	/* 3. labels */
 	check(strcmp(pg_label_for(0), "person") == 0, "label(0) == person");
 	check(strcmp(pg_label_for(16), "cat") == 0, "label(16) == cat");
-	check(strcmp(pg_label_for(39), "bottle") == 0, "label(39) == bottle");
+	check(PG_CLS_BOTTLE == 43, "bottle id matches COCO labelmap (44 - 1)");
+	check(strcmp(pg_label_for(PG_CLS_BOTTLE), "bottle") == 0,
+	      "label(PG_CLS_BOTTLE) == bottle");
 	check(strcmp(pg_label_for(5), "object") == 0, "label(5) == object");
 	check(pg_is_person(0) && !pg_is_person(2), "person gate");
 

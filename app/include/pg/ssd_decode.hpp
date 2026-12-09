@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <pg/detector.h>
+#include <pg/labels.h>
 
 namespace pg_ssd {
 
@@ -84,6 +85,24 @@ struct DecodeResult {
 	int count;      /* detections written to out[]                 */
 	bool used_nms;  /* true when the graph did its own post-proc   */
 };
+
+/**
+ * COCO id for a score column. The class-pruned TFLM export emits one column
+ * per reported class in VOC-6 order; a full 90-column export keeps identity.
+ */
+inline int class_for_column(int64_t columns, int64_t column)
+{
+	static const uint8_t voc6[PG_VOC6_CLASSES] = {
+		PG_CLS_PERSON, PG_CLS_BICYCLE, PG_CLS_CAR,
+		PG_CLS_CAT, PG_CLS_DOG, PG_CLS_BOTTLE,
+	};
+
+	if (columns == (int64_t)PG_VOC6_CLASSES &&
+	    column >= 0 && column < (int64_t)PG_VOC6_CLASSES) {
+		return (int)voc6[column];
+	}
+	return (int)column;
+}
 
 /**
  * Decode model outputs into pg_detection with coordinates mapped to the
@@ -184,7 +203,7 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 					continue;
 				}
 				size_t b = (size_t)i * 4;
-				push((int)c, score,
+				push(class_for_column(C, c), score,
 				     read_scalar(boxes, b + 0), read_scalar(boxes, b + 1),
 				     read_scalar(boxes, b + 2), read_scalar(boxes, b + 3),
 				     true);
