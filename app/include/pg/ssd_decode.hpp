@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <pg/detector.h>
 #include <pg/labels.h>
+#include <pg/preprocess.h>
 
 namespace pg_ssd {
 
@@ -108,9 +109,21 @@ inline int class_for_column(int64_t columns, int64_t column)
  * Decode model outputs into pg_detection with coordinates mapped to the
  * capture frame (frame_w x frame_h). Model output space is model_w x model_h.
  */
+inline int16_t clamp_pixel(float v, int limit)
+{
+	if (v < 0.0f) {
+		return 0;
+	}
+	if (v > (float)limit) {
+		return (int16_t)limit;
+	}
+	return (int16_t)v;
+}
+
 inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 			   int frame_w, int frame_h, int model_w, int model_h,
-			   float score_threshold, struct pg_detection *out, int max)
+			   float score_threshold, struct pg_detection *out, int max,
+			   const struct pg_letterbox_rect *lb = nullptr)
 {
 	DecodeResult res = { 0, false };
 	if (!ts || n_tensors <= 0 || !out || max <= 0) {
@@ -127,10 +140,29 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 		}
 		struct pg_detection *d = &out[res.count++];
 		if (normalized && y1 <= 1.5f && x1 <= 1.5f) {
-			d->x1 = (int16_t)(x0 * (float)model_w * sx);
-			d->y1 = (int16_t)(y0 * (float)model_h * sy);
-			d->x2 = (int16_t)(x1 * (float)model_w * sx);
-			d->y2 = (int16_t)(y1 * (float)model_h * sy);
+			if (lb && lb->w > 0 && lb->h > 0) {
+				/* Letterboxed input: undo the centring and scale so
+				 * boxes map to the capture frame, not the padded
+				 * model input. */
+				float mx0 = x0 * (float)model_w;
+				float mx1 = x1 * (float)model_w;
+				float my0 = y0 * (float)model_h;
+				float my1 = y1 * (float)model_h;
+
+				d->x1 = clamp_pixel((mx0 - lb->x) * (float)frame_w /
+						    (float)lb->w, frame_w - 1);
+				d->y1 = clamp_pixel((my0 - lb->y) * (float)frame_h /
+						    (float)lb->h, frame_h - 1);
+				d->x2 = clamp_pixel((mx1 - lb->x) * (float)frame_w /
+						    (float)lb->w, frame_w - 1);
+				d->y2 = clamp_pixel((my1 - lb->y) * (float)frame_h /
+						    (float)lb->h, frame_h - 1);
+			} else {
+				d->x1 = (int16_t)(x0 * (float)model_w * sx);
+				d->y1 = (int16_t)(y0 * (float)model_h * sy);
+				d->x2 = (int16_t)(x1 * (float)model_w * sx);
+				d->y2 = (int16_t)(y1 * (float)model_h * sy);
+			}
 		} else {
 			/* Raw anchor-encoded boxes can't be decoded without
 			 * the anchor table (phase-2 item): report a centered

@@ -203,6 +203,15 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-32 (2026-12-09) — letterbox preprocessing keeps the 4:3 aspect
+The capture is 320x240 but the model input is square; stretching it distorted
+people and cost detections. pg_letterbox_rgb565_to_nhwc_rgb888 scales to fit,
+centres the content and fills the border with grey 114, returning the content
+rect. Both backends pass that rect to pg_ssd::decode(), which maps normalised
+boxes back to frame pixels (clamped). Host tests pin the rect (0,37,300,225), the
+grey border, the blob position and the box mapping. This supersedes the stretch
+behaviour; bilinear (D-31) remains.
+
 ## D-31 (2026-12-09) — bilinear preprocessing; 300 is the accuracy default
 Field testing showed intermittent person detection. Two causes were found in
 preprocessing: nearest-neighbour scaling (severe aliasing when 320x240 is

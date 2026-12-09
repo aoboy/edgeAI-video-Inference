@@ -81,9 +81,12 @@
    or without the buzzer GPIO.
 4. **Console contract**: one line per fact, tags from `log_tags.h`, Kconfig
    numbers only (no magic constants in messages).
-5. **Model input contract**: RGB565 captures are resized to interleaved NHWC
-   RGB888 (`RGBRGB...`), then quantized or converted by the selected backend.
-   Planar CHW buffers are never passed directly to an NHWC model tensor.
+5. **Model input contract**: RGB565 captures are bilinearly letterboxed into
+   interleaved NHWC RGB888 (`RGBRGB...`), then quantized or converted by the
+   selected backend. Letterboxing keeps the 4:3 aspect (grey border) because
+   squeezing the frame into a square input cost detections; the content rect is
+   passed to the decoder so boxes map back to frame pixels. Planar CHW buffers
+   are never passed directly to an NHWC model tensor.
 
 ## Memory layout (ESP32-S3 target)
 

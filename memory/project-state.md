@@ -95,6 +95,9 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-09: preprocessing is now aspect-preserving letterbox (grey border,
+  114) on top of bilinear, with the content rect used to map boxes back to the
+  frame; host tests cover geometry and decoding. 300 stays the default input.
 - 2026-12-09: field report of intermittent detection. Preprocessing now uses
   bilinear (not nearest) scaling, and INPUT_SIZE is back to 300 as default;
   224 is opt-in. Flashed and booting with the 300 model (sha 1192d21a...,

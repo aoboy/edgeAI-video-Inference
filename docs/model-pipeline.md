@@ -71,6 +71,12 @@ Grace Hopper
 (`0.7891/0.7776` person), `image2.jpg` (`0.8750/0.8738` person), and
 `image1.jpg` (`0.9375` dog, `0.1719/0.1663` person).
 
+Preprocessing is bilinear and aspect-preserving: the 320x240 frame is scaled
+to fit the square input and centred, with a neutral grey border, and
+`pg_ssd::decode(..., &rect)` undoes that mapping for the reported boxes.
+Nearest-neighbour scaling and a stretched 4:3 frame were both costing
+detections in the field.
+
 `--input-size` regenerates the SSD anchors and predictor reshape constants,
 not just the input tensor: the anchors are a meshgrid expression baked for
 300x300. The NumPy port of TF's `MultipleGridAnchorGenerator` reproduces the

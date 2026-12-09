@@ -66,6 +66,24 @@ int main(void)
 	/* bottom-right dst pixel maps to src (319,239): r=254 -> 5-bit 248 */
 	check(nhwc[(299 * 300 + 299) * 3] == 248, "corner pixel carried through");
 
+	/* 1b. letterbox geometry: 320x240 into 300x300 keeps aspect */
+	static uint8_t lbx[300 * 300 * 3];
+	struct pg_letterbox_rect lb;
+	rc = pg_letterbox_rgb565_to_nhwc_rgb888(frame, FRAME_W, FRAME_H,
+						lbx, 300, 300, &lb);
+	check(rc == 0, "letterbox 320x240 -> 300x300");
+	check(lb.x == 0 && lb.y == 37 && lb.w == 300 && lb.h == 225,
+	      "letterbox content rect keeps 4:3 aspect");
+	check(lbx[0] == 114 && lbx[1] == 114 && lbx[2] == 114,
+	      "letterbox border is neutral grey");
+	{
+		int lx = 95 * 300 / FRAME_W;
+		int ly = 37 + 100 * 225 / FRAME_H;
+
+		check(lbx[(ly * 300 + lx) * 3] > lbx[(ly * 300 + lx) * 3 + 1],
+		      "person blob stays red inside the letterbox");
+	}
+
 	/* red blob maps near the same relative position: sample center-ish */
 	int cx = 95 * 300 / FRAME_W, cy = 100 * 300 / FRAME_H;
 	uint8_t r = nhwc[(cy * 300 + cx) * 3];

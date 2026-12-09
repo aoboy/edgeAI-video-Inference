@@ -142,8 +142,10 @@ int execu_real_detect(const uint16_t *rgb565, int width, int height,
 	using namespace executorch::runtime;
 	using executorch::extension::from_blob;
 
-	int rc = pg_resize_rgb565_to_nhwc_rgb888(rgb565, width, height,
-						 g_rgb888, kModelInputW, kModelInputH);
+	struct pg_letterbox_rect lb;
+	int rc = pg_letterbox_rgb565_to_nhwc_rgb888(rgb565, width, height,
+						    g_rgb888, kModelInputW, kModelInputH,
+						    &lb);
 	if (rc != 0) {
 		return rc;
 	}
@@ -175,7 +177,7 @@ int execu_real_detect(const uint16_t *rgb565, int width, int height,
 
 	auto res = pg_ssd::decode(refs, n, width, height,
 				  kModelInputW, kModelInputH,
-				  g.threshold_pct / 100.0f, out, max);
+				  g.threshold_pct / 100.0f, out, max, &lb);
 	*count = res.count;
 	return 0;
 }

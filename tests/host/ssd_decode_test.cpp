@@ -208,6 +208,32 @@ void test_pruned_voc6_columns()
 	      "pruned bottle column maps to PG_CLS_BOTTLE");
 }
 
+void test_letterbox_mapping()
+{
+	/* Letterboxed 320x240 frame in a 300x300 model: content rect
+	 * {0,37,300,225}. A box covering the middle half of the content must
+	 * map back to frame pixels, not to the padded model space. */
+	float boxes[] = {0.25f, 0.25f, 0.75f, 0.75f};
+	float scores[] = {0.9f};
+	const int32_t box_dims[] = { 1, 1, 4 };
+	const int32_t score_dims[] = { 1, 1, 6 };
+
+	const pg_ssd::TensorRef refs[] = {
+		tensor(boxes, pg_ssd::DType::Float32, box_dims, 3),
+		tensor(scores, pg_ssd::DType::Float32, score_dims, 3),
+	};
+	struct pg_letterbox_rect lb = { 0, 37, 300, 225 };
+	struct pg_detection out[2];
+	auto result = pg_ssd::decode(refs, 2, 320, 240, 300, 300, 0.5f,
+				     out, 2, &lb);
+
+	check(result.count == 1, "letterbox: one detection decoded");
+	check(out[0].x1 == 80 && out[0].y1 == 40 &&
+	      out[0].x2 == 240 && out[0].y2 == 200,
+	      "letterbox maps normalised boxes back to the frame");
+	check(out[0].coco_id == 0, "letterbox keeps the class mapping");
+}
+
 int main()
 {
 	std::printf("[PG][SYS] person-guard SSD decoder host test\n");
@@ -216,6 +242,7 @@ int main()
 	test_quantized_scores();
 	test_layout_c_batched();
 	test_pruned_voc6_columns();
+	test_letterbox_mapping();
 	test_empty_and_capacity();
 	std::printf("[PG][SYS] SSD decoder test %s (%d failure%s)\n",
 		    failures ? "FAILED" : "PASSED", failures,
