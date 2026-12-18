@@ -183,6 +183,17 @@ config PG_DET_THRESHOLD_PCT
 	  Detections of class 'person' with score >= this percentage trigger
 	  the buzzer. Non-person classes never trigger.
 
+config PG_RETRY_ON_MISS
+	bool "Retry with one more fresh frame when the first misses"
+	depends on PG_BACKEND_TFLITE && !PG_SNAPSHOT_MODE
+	default y
+	help
+	  A single frame can miss a person (pose, motion blur, exposure). When
+	  the first frame of a motion event has no person at or above the
+	  threshold, capture and analyse one more fresh frame before re-arming.
+	  Hits keep the normal ~5 s latency; only misses pay a second inference.
+	  Disable to analyse exactly one frame per motion event.
+
 config PG_MAX_DETECTIONS
 	int "Maximum detections reported per frame"
 	default 8

@@ -12,8 +12,8 @@ layouts:
 
 - **A** — 4 tensors `boxes, classes, scores, num` (NMS inside the graph).
 - **B** — 1 tensor class probabilities (micro person-detection style).
-- **C** — 2 tensors raw `boxes[1,N,4]`, `scores[1,N,C]` → threshold + top-k.
-  Phase-1 limitation: no NMS and boxes may be anchor-encoded (a centered
+- **C** — 2 tensors raw `boxes[1,N,4]`, `scores[1,N,C]` → threshold + firmware
+  per-class greedy NMS (IoU 0.45). Boxes may be anchor-encoded (a centered
   placeholder box is reported; the score is real). Proper anchor decode/NMS is
   a phase-2 item. Both unbatched and rank-3 `[1,N,...]` tensors are handled.
 
@@ -48,7 +48,7 @@ The resulting `models/voc6_ssd_int8.tflite` contract is:
 | Scores | float32 `[1,1917,6]`, background column removed |
 | Score columns | person, bicycle, car, cat, dog, bottle (`0,1,2,16,17,43`) |
 | Person class | score column 0 |
-| Decoder | firmware layout C, threshold + top-k; no baked-in NMS |
+| Decoder | firmware layout C, threshold + per-class NMS; no baked-in NMS |
 | Compute | 34 convolutions, approximately 1.099 GMAC |
 
 Reproduce the download and export with the existing task-specific environment:

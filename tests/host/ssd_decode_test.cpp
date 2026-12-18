@@ -197,15 +197,28 @@ void test_pruned_voc6_columns()
 	struct pg_detection out[8];
 	auto result = pg_ssd::decode(refs, 2, 300, 300, 300, 300, 0.05f, out, 8);
 
+	/* Output is score-ordered after NMS, so compare as a set. */
 	const int expected[6] = {0, 1, 2, 16, 17, 43};
-	bool ids_ok = result.count == 6;
+	bool seen[6] = {false};
+	bool bottle_ok = false;
 
 	for (int i = 0; i < result.count && i < 6; i++) {
-		ids_ok = ids_ok && out[i].coco_id == expected[i];
+		for (int k = 0; k < 6; k++) {
+			if (out[i].coco_id == expected[k]) {
+				seen[k] = true;
+			}
+		}
+		if (out[i].coco_id == PG_CLS_BOTTLE) {
+			bottle_ok = true;
+		}
+	}
+	bool ids_ok = result.count == 6;
+
+	for (int k = 0; k < 6; k++) {
+		ids_ok = ids_ok && seen[k];
 	}
 	check(ids_ok, "layout C maps pruned VOC-6 columns to COCO ids");
-	check(result.count == 6 && out[5].coco_id == PG_CLS_BOTTLE,
-	      "pruned bottle column maps to PG_CLS_BOTTLE");
+	check(bottle_ok, "pruned bottle column maps to PG_CLS_BOTTLE");
 }
 
 void test_letterbox_mapping()
@@ -234,6 +247,32 @@ void test_letterbox_mapping()
 	check(out[0].coco_id == 0, "letterbox keeps the class mapping");
 }
 
+void test_layout_c_nms()
+{
+	/* Two heavily overlapping person boxes + one separate: the lower-score
+	 * duplicate must be suppressed, the separate box kept. */
+	const float boxes[] = {
+		0.20f, 0.20f, 0.60f, 0.60f,
+		0.25f, 0.25f, 0.65f, 0.65f,
+		0.80f, 0.80f, 0.95f, 0.95f,
+	};
+	const float scores[] = {0.9f, 0.8f, 0.7f};
+	const int32_t box_dims[] = { 1, 3, 4 };
+	const int32_t score_dims[] = { 1, 3, 1 };
+
+	const pg_ssd::TensorRef refs[] = {
+		tensor(boxes, pg_ssd::DType::Float32, box_dims, 3),
+		tensor(scores, pg_ssd::DType::Float32, score_dims, 3),
+	};
+	struct pg_detection out[8];
+	auto result = pg_ssd::decode(refs, 2, 300, 300, 300, 300, 0.5f,
+				     out, 8);
+
+	check(result.count == 2, "layout C NMS suppresses the overlapping duplicate");
+	check(result.count == 2 && out[0].score == 0.9f && out[1].score == 0.7f,
+	      "layout C NMS keeps the highest score per cluster");
+}
+
 int main()
 {
 	std::printf("[PG][SYS] person-guard SSD decoder host test\n");
@@ -243,6 +282,7 @@ int main()
 	test_layout_c_batched();
 	test_pruned_voc6_columns();
 	test_letterbox_mapping();
+	test_layout_c_nms();
 	test_empty_and_capacity();
 	std::printf("[PG][SYS] SSD decoder test %s (%d failure%s)\n",
 		    failures ? "FAILED" : "PASSED", failures,

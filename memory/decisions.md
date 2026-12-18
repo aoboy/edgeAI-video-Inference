@@ -203,6 +203,17 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-34 (2026-12-18) — per-class NMS in firmware and retry-on-miss
+Field testing still showed intermittent misses. Two changes: (1) layout C now
+thresholds, sorts and applies greedy per-class NMS (IoU 0.45, up to 48
+candidates) so one person yields one box; the "no baked-in NMS" log is now
+informational. (2) With CONFIG_PG_RETRY_ON_MISS (default y for the TFLM
+backend), a motion event that produces no person above the threshold captures
+and analyses one more fresh frame before re-arming. Hits keep ~5.3 s latency;
+misses cost a second ~5 s inference. The option is off for mock/ExecuTorch so
+the demo schedule is unchanged. Implemented after the 2026-12-18 field report
+that detection worked but was not reliable.
+
 ## D-33 (2026-12-09) — capture must discard frames queued during inference
 A 300x300 inference takes ~5 s while the OV5640 streams at ~30 fps, so the
 driver's FIFO fills with frames captured during that window. Dequeuing the

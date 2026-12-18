@@ -18,6 +18,7 @@
 #include "pg/stats.h"
 
 #include <errno.h>
+#include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
@@ -101,6 +102,70 @@ static void print_heartbeat(void)
 		g_pg_stats.motion_events, g_pg_stats.person_alarms, g_pg_stats.frames_captured);
 }
 
+struct detect_attempt {
+	bool person;
+	int count;
+	uint32_t cap_ms;
+	uint32_t inf_ms;
+};
+
+/* Capture one fresh frame and run the detector on it. Returns 0 on success
+ * (result in *a), negative on capture/inference failure. */
+static int detect_once(struct pg_detection *dets, struct detect_attempt *a)
+{
+	struct pg_frame frame;
+	uint32_t t0 = k_uptime_get_32();
+	int rc = pg_camera_capture(&frame);
+
+	if (rc != 0) {
+		LOG_ERR("[PG][CAM] capture failed: %d (re-arming)", rc);
+		return rc;
+	}
+	a->cap_ms = k_uptime_get_32() - t0;
+	pg_stats_record(PG_STAT_CAPTURE, a->cap_ms);
+	g_pg_stats.frames_captured++;
+	LOG_INF("[PG][CAM] frame ok: %u B, %ux%u, %u ms",
+		(unsigned)frame.size, frame.width, frame.height, a->cap_ms);
+
+#if defined(CONFIG_PG_SNAPSHOT_MODE)
+	snapshot_dump(&frame);
+	a->count = 0;
+	a->person = false;
+	a->inf_ms = 0;
+	return 0;
+#endif
+
+	t0 = k_uptime_get_32();
+	a->count = 0;
+	rc = pg_detector_detect((const uint16_t *)frame.data, frame.width,
+				frame.height, dets, CONFIG_PG_MAX_DETECTIONS,
+				&a->count);
+	a->inf_ms = k_uptime_get_32() - t0;
+	if (rc != 0) {
+		LOG_ERR("[PG][DET] inference failed: %d", rc);
+		return rc;
+	}
+	pg_stats_record(PG_STAT_INFERENCE, a->inf_ms);
+	g_pg_stats.detections_total += (uint32_t)a->count;
+
+	a->person = false;
+	for (int i = 0; i < a->count; i++) {
+		const struct pg_detection *d = &dets[i];
+
+		LOG_INF("[PG][DET] %s %.2f bbox=[%d,%d,%d,%d]",
+			pg_label_for(d->coco_id), (double)d->score,
+			d->x1, d->y1, d->x2, d->y2);
+		if (pg_is_person(d->coco_id) &&
+		    d->score * 100.0f >= (float)CONFIG_PG_DET_THRESHOLD_PCT) {
+			a->person = true;
+		}
+	}
+	if (a->count == 0) {
+		LOG_INF("[PG][DET] no detections (%u ms)", a->inf_ms);
+	}
+	return 0;
+}
+
 int main(void)
 {
 	LOG_INF("[PG][SYS] person-guard v%s backend=%s board=%s hw=\"%s\"",
@@ -178,68 +243,36 @@ int main(void)
 
 		pg_stats_count_motion();
 
-		/* ---- capture ---- */
-		uint32_t t0 = k_uptime_get_32();
-		struct pg_frame frame;
-
-		rc = pg_camera_capture(&frame);
-		if (rc != 0) {
-			LOG_ERR("[PG][CAM] capture failed: %d (re-arming)", rc);
-			continue;
-		}
-		uint32_t cap_ms = k_uptime_get_32() - t0;
-
-		pg_stats_record(PG_STAT_CAPTURE, cap_ms);
-		g_pg_stats.frames_captured++;
-		LOG_INF("[PG][CAM] frame ok: %u B, %ux%u, %u ms",
-			(unsigned)frame.size, frame.width, frame.height, cap_ms);
-
-#if defined(CONFIG_PG_SNAPSHOT_MODE)
-		snapshot_dump(&frame);
-		continue;
+		/* ---- capture + detect (optional retry on misses) ---- */
+		struct detect_attempt a;
+		int attempt_limit = 1;
+#if defined(CONFIG_PG_RETRY_ON_MISS)
+		attempt_limit = 2;
 #endif
+		int attempt_rc = 0;
 
-		/* ---- detect ---- */
-		t0 = k_uptime_get_32();
-		int count = 0;
-
-		rc = pg_detector_detect((const uint16_t *)frame.data,
-					frame.width, frame.height,
-					dets, CONFIG_PG_MAX_DETECTIONS, &count);
-		uint32_t inf_ms = k_uptime_get_32() - t0;
-
-		if (rc != 0) {
-			LOG_ERR("[PG][DET] inference failed: %d", rc);
-			continue;
-		}
-		pg_stats_record(PG_STAT_INFERENCE, inf_ms);
-		g_pg_stats.detections_total += (uint32_t)count;
-
-		/* ---- report + alarm decision ---- */
-		bool person_found = false;
-		float best_person = 0.0f;
-
-		for (int i = 0; i < count; i++) {
-			const struct pg_detection *d = &dets[i];
-
-			LOG_INF("[PG][DET] %s %.2f bbox=[%d,%d,%d,%d]",
-				pg_label_for(d->coco_id), (double)d->score,
-				d->x1, d->y1, d->x2, d->y2);
-			if (pg_is_person(d->coco_id) &&
-			    d->score * 100.0f >= (float)CONFIG_PG_DET_THRESHOLD_PCT) {
-				person_found = true;
-				if (d->score > best_person) {
-					best_person = d->score;
-				}
+		memset(&a, 0, sizeof(a));
+		for (int attempt = 0; attempt < attempt_limit; attempt++) {
+			if (attempt > 0) {
+				LOG_INF("[PG][DET] no person on first frame; trying a fresh one");
+			}
+			attempt_rc = detect_once(dets, &a);
+			if (attempt_rc != 0) {
+				break;
+			}
+#if defined(CONFIG_PG_SNAPSHOT_MODE)
+			break;
+#endif
+			if (a.person) {
+				break;
 			}
 		}
-		if (count == 0) {
-			LOG_INF("[PG][DET] no detections (%u ms)", inf_ms);
+		if (attempt_rc != 0) {
+			continue;
 		}
+		pg_stats_record(PG_STAT_PIPELINE, a.cap_ms + a.inf_ms);
 
-		pg_stats_record(PG_STAT_PIPELINE, cap_ms + inf_ms);
-
-		if (person_found) {
+		if (a.person) {
 			pg_stats_count_person_alarm();
 			pg_buzzer_alarm_start((uint32_t)CONFIG_PG_BUZZ_MS);
 			/* ALARM_DONE event lands back in the queue and the
@@ -250,7 +283,7 @@ int main(void)
 		}
 
 		/* ---- cooldown: drain ALARM_DONE if present, then pause ---- */
-		if (person_found) {
+		if (a.person) {
 			/* Wait for the alarm to finish instead of spinning. A PIR
 			 * event can arrive while the alarm is active; it is not an
 			 * alarm-done event and must not cancel the buzzer early. */

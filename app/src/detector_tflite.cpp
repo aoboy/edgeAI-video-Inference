@@ -521,8 +521,8 @@ int tflite_detect(const uint16_t *rgb565, int width, int height,
 				  out, max, &lb);
 	if (!res.used_nms && !g.raw_layout_warned) {
 		g.raw_layout_warned = true;
-		LOG_WRN("[PG][DET] model has no baked-in NMS: phase-1 decode is "
-			"threshold+top-k (docs/model-pipeline.md #nms)");
+		LOG_INF("[PG][DET] model has no baked-in NMS: firmware applies "
+			"threshold + per-class NMS (docs/model-pipeline.md #nms)");
 	}
 #if defined(CONFIG_PG_TFLM_TRACE_SCORES)
 	uint32_t t_end = k_uptime_get_32();

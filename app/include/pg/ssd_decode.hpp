@@ -13,7 +13,7 @@
  *   B. 1 tensor:  person-style class probabilities [1,C]
  *      (micro person-detection style; person = index 0)
  *   C. 2 tensors: raw boxes[1,N,4], scores[1,N,C] (pre-NMS; phase-1 decode
- *      is threshold + top-k WITHOUT NMS — documented limitation)
+ *      is threshold + per-class greedy NMS in firmware)
  */
 #ifndef PG_SSD_DECODE_HPP
 #define PG_SSD_DECODE_HPP
@@ -109,6 +109,12 @@ inline int class_for_column(int64_t columns, int64_t column)
  * Decode model outputs into pg_detection with coordinates mapped to the
  * capture frame (frame_w x frame_h). Model output space is model_w x model_h.
  */
+inline int imin(int a, int b) { return a < b ? a : b; }
+inline int imax(int a, int b) { return a > b ? a : b; }
+
+/** Per-class NMS IoU threshold used by layout C. */
+constexpr float kNmsIou = 0.45f;
+
 inline int16_t clamp_pixel(float v, int limit)
 {
 	if (v < 0.0f) {
@@ -133,12 +139,9 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 	const float sx = (float)frame_w / (float)model_w;
 	const float sy = (float)frame_h / (float)model_h;
 
-	auto push = [&](int coco_id, float score, float y0, float x0,
-			float y1, float x1, bool normalized) {
-		if (res.count >= max || score < score_threshold) {
-			return;
-		}
-		struct pg_detection *d = &out[res.count++];
+	auto map_box = [&](float y0, float x0, float y1, float x1,
+			   bool normalized, int16_t &ox1, int16_t &oy1,
+			   int16_t &ox2, int16_t &oy2) {
 		if (normalized && y1 <= 1.5f && x1 <= 1.5f) {
 			if (lb && lb->w > 0 && lb->h > 0) {
 				/* Letterboxed input: undo the centring and scale so
@@ -149,30 +152,40 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 				float my0 = y0 * (float)model_h;
 				float my1 = y1 * (float)model_h;
 
-				d->x1 = clamp_pixel((mx0 - lb->x) * (float)frame_w /
-						    (float)lb->w, frame_w - 1);
-				d->y1 = clamp_pixel((my0 - lb->y) * (float)frame_h /
-						    (float)lb->h, frame_h - 1);
-				d->x2 = clamp_pixel((mx1 - lb->x) * (float)frame_w /
-						    (float)lb->w, frame_w - 1);
-				d->y2 = clamp_pixel((my1 - lb->y) * (float)frame_h /
-						    (float)lb->h, frame_h - 1);
+				ox1 = clamp_pixel((mx0 - lb->x) * (float)frame_w /
+						  (float)lb->w, frame_w - 1);
+				oy1 = clamp_pixel((my0 - lb->y) * (float)frame_h /
+						  (float)lb->h, frame_h - 1);
+				ox2 = clamp_pixel((mx1 - lb->x) * (float)frame_w /
+						  (float)lb->w, frame_w - 1);
+				oy2 = clamp_pixel((my1 - lb->y) * (float)frame_h /
+						  (float)lb->h, frame_h - 1);
 			} else {
-				d->x1 = (int16_t)(x0 * (float)model_w * sx);
-				d->y1 = (int16_t)(y0 * (float)model_h * sy);
-				d->x2 = (int16_t)(x1 * (float)model_w * sx);
-				d->y2 = (int16_t)(y1 * (float)model_h * sy);
+				ox1 = (int16_t)(x0 * (float)model_w * sx);
+				oy1 = (int16_t)(y0 * (float)model_h * sy);
+				ox2 = (int16_t)(x1 * (float)model_w * sx);
+				oy2 = (int16_t)(y1 * (float)model_h * sy);
 			}
 		} else {
 			/* Raw anchor-encoded boxes can't be decoded without
 			 * the anchor table (phase-2 item): report a centered
 			 * box so the console output stays truthful about
 			 * score while flagging geometry via the "object?"... */
-			d->x1 = (int16_t)(frame_w / 4);
-			d->y1 = (int16_t)(frame_h / 4);
-			d->x2 = (int16_t)(frame_w - frame_w / 4);
-			d->y2 = (int16_t)(frame_h - frame_h / 4);
+			ox1 = (int16_t)(frame_w / 4);
+			oy1 = (int16_t)(frame_h / 4);
+			ox2 = (int16_t)(frame_w - frame_w / 4);
+			oy2 = (int16_t)(frame_h - frame_h / 4);
 		}
+	};
+
+	auto push = [&](int coco_id, float score, float y0, float x0,
+			float y1, float x1, bool normalized) {
+		if (res.count >= max || score < score_threshold) {
+			return;
+		}
+		struct pg_detection *d = &out[res.count++];
+
+		map_box(y0, x0, y1, x1, normalized, d->x1, d->y1, d->x2, d->y2);
 		d->coco_id = coco_id;
 		d->score = score;
 	};
@@ -220,7 +233,9 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 		return res;
 	}
 
-	/* Layout C: raw boxes[1,N,4] + scores[1,N,C]: threshold + top-k, no NMS. */
+	/* Layout C: raw boxes[1,N,4] + scores[1,N,C]. The graph has no NMS, so
+	 * firmware thresholds, sorts and applies greedy per-class NMS: one
+	 * person should produce one box, not dozens of overlapping anchors. */
 	if (n_tensors == 2) {
 		const TensorRef &boxes = ts[0];
 		const TensorRef &scores = ts[1];
@@ -228,21 +243,95 @@ inline DecodeResult decode(const TensorRef *ts, int n_tensors,
 		int64_t C = scores.ndim >= 3 ? scores.dims[2] : 1;
 		res.used_nms = false;
 
-		for (int64_t i = 0; i < N; i++) {
-			for (int64_t c = 0; c < C; c++) {
-				float score = read_scalar(scores, (size_t)(i * C + c));
+		struct Cand {
+			int cls;
+			float score;
+			int16_t x1, y1, x2, y2;
+		};
+		constexpr int kMaxCands = 48;
+		Cand cands[kMaxCands];
+		int nc = 0;
+
+		for (int64_t i = 0; i < N && nc < kMaxCands; i++) {
+			for (int64_t c = 0; c < C && nc < kMaxCands; c++) {
+				float score =
+					read_scalar(scores, (size_t)(i * C + c));
+
 				if (score < score_threshold) {
 					continue;
 				}
 				size_t b = (size_t)i * 4;
-				push(class_for_column(C, c), score,
-				     read_scalar(boxes, b + 0), read_scalar(boxes, b + 1),
-				     read_scalar(boxes, b + 2), read_scalar(boxes, b + 3),
-				     true);
-				if (res.count >= max) {
-					return res;
+				Cand &cd = cands[nc++];
+
+				cd.cls = class_for_column(C, c);
+				cd.score = score;
+				map_box(read_scalar(boxes, b + 0),
+					read_scalar(boxes, b + 1),
+					read_scalar(boxes, b + 2),
+					read_scalar(boxes, b + 3),
+					true, cd.x1, cd.y1, cd.x2, cd.y2);
+			}
+		}
+
+		/* Sort by descending score, then greedy same-class suppression. */
+		for (int i = 1; i < nc; i++) {
+			Cand key = cands[i];
+			int j = i - 1;
+
+			while (j >= 0 && cands[j].score < key.score) {
+				cands[j + 1] = cands[j];
+				j--;
+			}
+			cands[j + 1] = key;
+		}
+
+		bool keep[kMaxCands];
+
+		for (int i = 0; i < nc; i++) {
+			keep[i] = true;
+		}
+		for (int i = 0; i < nc; i++) {
+			if (!keep[i]) {
+				continue;
+			}
+			for (int j = i + 1; j < nc; j++) {
+				if (!keep[j] || cands[j].cls != cands[i].cls) {
+					continue;
+				}
+				int iw = imin(cands[i].x2, cands[j].x2) -
+					 imax(cands[i].x1, cands[j].x1);
+				int ih = imin(cands[i].y2, cands[j].y2) -
+					 imax(cands[i].y1, cands[j].y1);
+
+				if (iw <= 0 || ih <= 0) {
+					continue;
+				}
+				int inter = iw * ih;
+				int ai = (cands[i].x2 - cands[i].x1) *
+					 (cands[i].y2 - cands[i].y1);
+				int aj = (cands[j].x2 - cands[j].x1) *
+					 (cands[j].y2 - cands[j].y1);
+				int uni = ai + aj - inter;
+
+				if (uni > 0 &&
+				    (float)inter / (float)uni > kNmsIou) {
+					keep[j] = false;
 				}
 			}
+		}
+
+		for (int i = 0; i < nc && res.count < max; i++) {
+			if (!keep[i]) {
+				continue;
+			}
+			struct pg_detection *d = &out[res.count++];
+
+			d->coco_id = cands[i].cls;
+			d->score = cands[i].score;
+			d->x1 = cands[i].x1;
+			d->y1 = cands[i].y1;
+			d->x2 = cands[i].x2;
+			d->y2 = cands[i].y2;
 		}
 		return res;
 	}
