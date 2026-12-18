@@ -19,7 +19,8 @@ for patch in "${PATCH_DIR}"/*.patch; do
 	name="$(basename "${patch}")"
 	if [ "${name}" = "zephyr_esp32_dvp_eof.patch" ] && \
 	   grep -q "GOOUUU: latch XCLK" "${ZEPHYR_BASE}/soc/espressif/common/esp_lcd_cam.c" && \
-	   grep -q "GOOUUU: a completed frame" "${ZEPHYR_BASE}/drivers/video/video_esp32_dvp.c"; then
+	   grep -q "GOOUUU: a completed frame" "${ZEPHYR_BASE}/drivers/video/video_esp32_dvp.c" && \
+	   grep -q 'LOG_DBG("Frame dropped' "${ZEPHYR_BASE}/drivers/video/video_esp32_dvp.c"; then
 		say "already applied ${name}"
 		continue
 	fi

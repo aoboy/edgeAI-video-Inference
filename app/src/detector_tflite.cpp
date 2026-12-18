@@ -458,10 +458,8 @@ int tflite_detect(const uint16_t *rgb565, int width, int height,
 #if defined(CONFIG_PG_TFLM_TRACE_SCORES)
 	uint32_t t_pre = k_uptime_get_32();
 #endif
-	struct pg_letterbox_rect lb;
-
-	int rc = pg_letterbox_rgb565_to_nhwc_rgb888(rgb565, width, height,
-						    g_rgb888, mw, mh, &lb);
+	int rc = pg_resize_rgb565_to_nhwc_rgb888(rgb565, width, height,
+						 g_rgb888, mw, mh);
 	if (rc != 0) {
 		return rc;
 	}
@@ -518,7 +516,7 @@ int tflite_detect(const uint16_t *rgb565, int width, int height,
 
 	auto res = pg_ssd::decode(refs, n, width, height, mw, mh,
 				  g.threshold_pct / 100.0f,
-				  out, max, &lb);
+				  out, max);
 	if (!res.used_nms && !g.raw_layout_warned) {
 		g.raw_layout_warned = true;
 		LOG_INF("[PG][DET] model has no baked-in NMS: firmware applies "

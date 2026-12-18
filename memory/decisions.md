@@ -203,6 +203,20 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-36 (2026-12-18) — preprocessing A/B: nearest full-frame stretch wins
+Three real 320x240 frames were captured with the snapshot image and scored on
+the host with the same int8 model under four preprocessings (person score):
+
+    frame  nearest-stretch  bilinear-stretch  letterbox
+    real1  0.863            0.805             0.750
+    real2  0.680            0.543             0.480
+    real3  0.891            0.562             0.562
+
+Nearest stretch won on every frame; letterbox (D-32) and bilinear (D-31) had
+lowered scores. The detector now uses nearest stretch again, which also cuts
+preprocess from 112 ms to ~65 ms. `pg_letterbox_*`/decode mapping stay tested
+but unused. This supersedes the preprocessing choice in D-31/D-32.
+
 ## D-35 (2026-12-18) — person threshold lowered to 40% on measured scores
 Trace runs with a person in front measured raw person scores of 0.375, 0.500
 and 0.301 at ~2 m (well lit, luma 78/255), while empty-scene scores were <=0.09

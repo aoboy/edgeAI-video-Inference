@@ -1,7 +1,16 @@
 diff --git a/drivers/video/video_esp32_dvp.c b/drivers/video/video_esp32_dvp.c
-index 6f46aa4d011..b5652be3e2e 100644
+index 6f46aa4d011..0cd3c1674b4 100644
 --- a/drivers/video/video_esp32_dvp.c
 +++ b/drivers/video/video_esp32_dvp.c
+@@ -125,7 +125,7 @@ void video_esp32_dma_rx_done(const struct device *dev, void *user_data, uint32_t
+ 	data->active_vbuf = k_fifo_get(&data->fifo_in, K_NO_WAIT);
+ 
+ 	if (data->active_vbuf == NULL) {
+-		LOG_WRN("Frame dropped. No buffer available");
++		LOG_DBG("Frame dropped. No buffer available");
+ 		VIDEO_ESP32_RAISE_OUT_SIG_IF_ENABLED(VIDEO_BUF_ERROR)
+ 		return;
+ 	}
 @@ -228,6 +228,13 @@ static int video_esp32_set_stream(const struct device *dev, bool enable, enum vi
  		return error;
  	}

@@ -59,6 +59,8 @@ static void snapshot_dump(const struct pg_frame *frame)
 		frame->width, frame->height);
 	for (size_t off = 0; off < frame->size; off += 48) {
 		snapshot_hex_line(off, data + off, MIN(frame->size - off, 48u));
+		/* Throttle: the console backend drops lines under a raw burst. */
+		k_msleep(1);
 	}
 	LOG_INF("[PG][CAM] snapshot end");
 	g_snapshots++;

@@ -71,11 +71,12 @@ Grace Hopper
 (`0.7891/0.7776` person), `image2.jpg` (`0.8750/0.8738` person), and
 `image1.jpg` (`0.9375` dog, `0.1719/0.1663` person).
 
-Preprocessing is bilinear and aspect-preserving: the 320x240 frame is scaled
-to fit the square input and centred, with a neutral grey border, and
-`pg_ssd::decode(..., &rect)` undoes that mapping for the reported boxes.
-Nearest-neighbour scaling and a stretched 4:3 frame were both costing
-detections in the field.
+Preprocessing is a nearest-neighbour full-frame stretch. An A/B on three real
+320x240 frames (same captured pixels, same model) gave person scores: nearest
+stretch 0.863/0.680/0.891, bilinear stretch 0.805/0.543/0.562, letterbox
+0.750/0.480/0.562 — so the letterbox and bilinear experiments were reverted.
+`pg_letterbox_*` and the decoder's content-rect mapping remain in the tree for
+other cameras, but the detector uses the plain stretch.
 
 `--input-size` regenerates the SSD anchors and predictor reshape constants,
 not just the input tensor: the anchors are a meshgrid expression baked for
