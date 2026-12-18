@@ -203,6 +203,14 @@ verified. Only the first frame per boot completes (K18). DMA reload, full DMA
 reconfiguration, CAM/LCD_CAM reset and sensor restart experiments did not yield
 a second EOF and were reverted; do not reintroduce them as an unverified fix.
 
+## D-35 (2026-12-18) — person threshold lowered to 40% on measured scores
+Trace runs with a person in front measured raw person scores of 0.375, 0.500
+and 0.301 at ~2 m (well lit, luma 78/255), while empty-scene scores were <=0.09
+(0.031-0.086). The 60% threshold therefore explained the intermittent misses.
+Default PG_DET_THRESHOLD_PCT is now 40: safely above the background floor and
+catching common 0.4-0.5 frames. Keep NMS+retry; re-evaluate if false alarms
+appear.
+
 ## D-34 (2026-12-18) — per-class NMS in firmware and retry-on-miss
 Field testing still showed intermittent misses. Two changes: (1) layout C now
 thresholds, sorts and applies greedy per-class NMS (IoU 0.45, up to 48

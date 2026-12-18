@@ -178,10 +178,13 @@ config PG_COOLDOWN_MS
 
 config PG_DET_THRESHOLD_PCT
 	int "Person score threshold, percent"
-	default 60
+	default 40
 	help
 	  Detections of class 'person' with score >= this percentage trigger
-	  the buzzer. Non-person classes never trigger.
+	  the buzzer. Non-person classes never trigger. Measured on the
+	  GOOUUU/OV5640: empty-scene person scores are <= 0.09, while a real
+	  person ranged 0.30-0.98; 40% sits well above the floor and catches
+	  the common 0.4-0.5 frames that a 60% threshold missed.
 
 config PG_RETRY_ON_MISS
 	bool "Retry with one more fresh frame when the first misses"

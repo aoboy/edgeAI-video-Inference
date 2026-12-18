@@ -95,6 +95,8 @@
   simcam, 240 MHz + QIO + 80 MHz octal PSRAM: preprocess 65 ms, **invoke
   5187 ms** (5182 ms real camera), decode 5–15 ms; flash 6.00 MB; 1099 MMAC.
   Raw person scores unchanged by pruning and by SKIP_NUDGE.
+- 2026-12-18: trace of a real person in front measured person scores 0.30-0.50
+  (empty scene <=0.09, luma 78); threshold lowered 60 -> 40 and reflashed.
 - 2026-12-18: reliability work: firmware per-class NMS (IoU 0.45) and
   PG_RETRY_ON_MISS (second fresh frame on a miss, TFLM only). Built, host
   suites pass, flashed production image; field retest pending.
